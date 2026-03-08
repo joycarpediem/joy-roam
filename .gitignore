@@ -1,0 +1,22 @@
+# Data — never in git
+mds/
+data/
+backups/
+*.db
+
+# Roam exports
+*.zip
+*.xlsx
+~$*
+
+# Analysis notebooks
+*.ipynb
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# OS
+.DS_Store

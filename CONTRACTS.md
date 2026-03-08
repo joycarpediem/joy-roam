@@ -1,0 +1,39 @@
+# CONTRACTS.md — Module Invariants
+
+These are rules that must NEVER be violated. Read this before modifying any module.
+When adding a new contract, include the reason it exists.
+
+## Parser (`src/parser.py`)
+- NEVER imports database.py or any module that touches the DB. Pure functions only.
+- `parse_page()` always returns a `ParsedPage`, even for empty content (empty lists, not None).
+- `extract_links()` returns deduplicated titles in order of first appearance.
+- `extract_tags()` never extracts `###` header markers or URL fragments as tags.
+- `parse_blocks()` returns an empty list for empty/whitespace-only content, never None.
+- `extract_links()` must filter out empty strings. Reason: `[[]]` exists in real data and must be silently dropped.
+- `extract_links()` must NOT extract `DONE`/`TODO` from `{{[[DONE]]}}`/`{{[[TODO]]}}`. Reason: user decision — these are task markers kept as raw text, not page references.
+- `parse_blocks()` must concatenate non-bullet lines with the previous block. Reason: real data has multi-line paragraphs without bullet markers.
+- `parse_blocks()` must use relative indent change detection, not fixed 4-space division. Reason: real data has variable spacing.
+- Metadata extraction matches `::` only, never single `:`. Reason: avoids false positives from URLs and other colon-containing text.
+
+## Database (`src/database.py`)
+- Every function that modifies data takes a `conn` (sqlite3.Connection) as its first argument.
+- `update_page()` MUST save a revision to `page_revisions` BEFORE overwriting content. No exceptions.
+- `delete_page()` relies on ON DELETE CASCADE. Never manually delete from child tables (blocks, links, tags, metadata).
+- `init_db()` always enables WAL mode and runs integrity_check.
+- All multi-step write operations are wrapped in a transaction.
+- `pages_fts` is kept in sync with `pages` via SQLite triggers (INSERT, UPDATE, DELETE). Application code must NOT manually call `sync_fts()`. Reason: triggers make sync impossible to forget as new code paths are added (API, UI, CLI).
+
+## Page Service (`src/pages.py`)
+- `pages.py` is the ONLY module that combines parser + database.
+- `scripts/import_roam.py` calls `pages.py` functions, never `database.py` directly for page operations.
+- `create_page()` must parse content and insert blocks/links/tags/metadata/FTS in one transaction.
+- `update_page()` must delete old blocks/links/tags/metadata, re-parse, and re-insert in one transaction.
+
+## Backup (`src/backup.py`)
+- Never deletes the current database file.
+- `cleanup_old_backups()` always keeps at least N backups (default 10).
+
+## General
+- No module outside `src/` imports from `scripts/`.
+- Test files never modify files in `mds/`.
+- Regression tests (docstring starting with "Regression:") must never be deleted.
