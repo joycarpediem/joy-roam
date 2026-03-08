@@ -14,6 +14,8 @@ When adding a new contract, include the reason it exists.
 - `parse_blocks()` must concatenate non-bullet lines with the previous block. Reason: real data has multi-line paragraphs without bullet markers.
 - `parse_blocks()` must use relative indent change detection, not fixed 4-space division. Reason: real data has variable spacing.
 - Metadata extraction matches `::` only, never single `:`. Reason: avoids false positives from URLs and other colon-containing text.
+- `extract_references()` combines `[[links]]` and `#tags` into a single deduplicated list. Reason: user treats tags and links as the same concept (tags for single words, brackets for multi-word). Block-level `links` field uses `extract_references`, not `extract_links`.
+- `extract_links()` and `extract_tags()` remain separate functions for cases that need them independently (e.g., page-level tag list).
 
 ## Database (`src/database.py`)
 - Every function that modifies data takes a `conn` (sqlite3.Connection) as its first argument.

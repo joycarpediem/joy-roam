@@ -1,0 +1,15 @@
+[project]
+name = "joy-roam"
+version = "0.1.0"
+description = "Lightweight local linked journal built on SQLite"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"

@@ -2,6 +2,139 @@
 
 Track what changed, why, and any gotchas for future sessions.
 
+## 2026-03-08 — Tags as Links (block-level tag aggregation)
+- Added extract_references() that combines [[links]] and #tags into a single list
+- Block.links now includes tags (e.g., #Akvo → link to "Akvo")
+- get_backlinks() now works for both [[links]] and #tags with zero schema changes
+- Re-imported: 1259 links (up from 732, +527 from tags)
+- Verified: get_backlinks("Akvo") returns 52 results, get_backlinks("books") returns 60
+- 108 tests passing (7 new: extract_references tests + block-level tag tests)
+- Updated CONTRACTS.md with extract_references contract
+- Design decision: tags and links are the same concept in this codebase
+
+---
+
+## 2026-03-08 — Task 11.5: Final Consistency Audit (DONE)
+- All contracts verified against final implementation — no violations
+- LLD schema matches database.py exactly
+- All 5 stable interface signatures match
+- Real data import roundtrip validated (276/276, zero errors)
+- No design decision changes needed
+- Phase 1 complete
+
+---
+
+## 2026-03-08 — Task 11: Real Data Import & Cleanup (DONE)
+- Imported 276 pages (529 empty skipped) into data/joyroam.db
+- DB stats: 5217 blocks, 732 links, 472 tags, 292 metadata entries
+- Roundtrip validation PASSED: all 276 pages match source, blocks > 0, content byte-identical, links present
+- Spot-checked: RTMIS backlinks (15 results with block-level children), FTS search (24 agriculture results, 88 Readwise results)
+- Top backlinked pages: July 3rd 2023 (44), Journal (29), marginal revolution -DE (25)
+- No bugs found — no regression tests needed
+
+---
+
+## 2026-03-08 — Task 10: Integration Tests (DONE)
+- 6 cross-module workflow tests: create-update-query, delete preserves backlinks, link removal from backlinks, nonexistent page links, bookmarks, full page view
+- Total: 101 tests passing
+
+---
+
+## 2026-03-08 — Task 9: Import Script (DONE)
+- Implemented import_roam() function and CLI in scripts/import_roam.py
+- Skips empty files, returns stats dict (pages, skipped, links, tags)
+- 6 tests: content import, empty skip, link integrity, stats, special characters, idempotency
+- Total: 95 tests passing
+
+---
+
+## 2026-03-08 — Task 8: Page Service (DONE)
+- Implemented create_page, update_page, delete_page, get_page_with_backlinks
+- pages.py is the only module combining parser + database (per contract)
+- 12 tests: content storage, link/tag/metadata extraction, FTS, block creation, revision, reparse on update, full cleanup, backlink integration
+- Total: 89 tests passing
+
+---
+
+## 2026-03-08 — Task 7: Backup Module (DONE)
+- Implemented backup_db, cleanup_old_backups, backup_on_startup
+- 4 tests: file creation, valid DB check, cleanup keeps N, startup integration
+- Total: 77 tests passing
+
+---
+
+## 2026-03-08 — Task 6: Database — Tags, Metadata & Full-Text Search (DONE)
+- Implemented insert_tags, get_pages_by_tag, insert_metadata, get_metadata, search
+- 9 new tests: tag CRUD, duplicate tag handling, metadata insert/get, FTS search by content/title, no results, sync on update
+- Total: 73 tests passing
+
+---
+
+## 2026-03-08 — Task 5: Database — Blocks, Links & Backlink Queries (DONE)
+- Implemented insert_blocks() with recursive child insertion and link extraction
+- Implemented get_backlinks() with child subtree fetching
+- 8 new tests: block storage, link population, cascade delete, backlink correctness, children inclusion, multi-source, exclusion, nonexistent target
+- Total: 64 tests passing
+
+---
+
+## 2026-03-08 — Task 4: Database — Schema & Page CRUD (DONE)
+- Implemented init_db() with schema, FTS table, triggers, WAL mode, integrity check
+- Implemented insert_page, get_page, update_page, delete_page, toggle_bookmark, get_bookmarked_pages
+- 15 tests: schema/WAL/FK, CRUD, revisions, bookmarks, FTS triggers (insert/update/delete)
+- Total: 56 tests passing
+
+---
+
+## 2026-03-08 — Task 3.5: Consistency Audit (DONE)
+- All 10 parser contracts verified against implementation — no violations
+- LLD signatures and dataclasses match code
+- Task 2.5 findings (4-space multiples, no duplicates) confirmed in docs
+- No undocumented decisions found
+
+---
+
+## 2026-03-08 — Task 3: Parser — Block Tree Parsing (DONE)
+- Implemented parse_blocks() with relative indent detection via stack
+- Implemented parse_page() combining blocks, tags, metadata extraction
+- 14 new tests: flat/nested/deep nesting, links in blocks, non-bullet continuation, sibling/child ordering, empty bullets, real daily note content, ParsedPage integration
+- Total: 41 tests passing
+
+---
+
+## 2026-03-08 — Task 2.5: Real Data Exploration (DONE)
+- Ran extraction against all 805 files (529 empty, 276 with content)
+- Key findings:
+  - No duplicate titles (exact or case-insensitive) — no collision handling needed
+  - Indentation is strictly 4-space multiples (4/8/12/16/20/24) — simpler than expected
+  - Only 2 files with empty [[]] links, 17 with non-bullet lines
+  - 85 Readwise files with Author/Category/Full Title/URL metadata
+  - Speaker 0:/Speaker 1: lines are podcast transcripts (single colon) — correctly excluded by :: rule
+  - 2 files use Author: (single colon) — acceptable data loss per design decision
+- No contract or LLD changes needed — all assumptions hold
+- Keeping relative indent detection despite 4-space regularity (more robust)
+
+---
+
+## 2026-03-08 — Task 2: Parser — Link & Tag Extraction (DONE)
+- Implemented extract_links(), extract_tags(), extract_metadata(), is_daily_note()
+- 26 tests covering: single/multiple links, empty link filtering, DONE/TODO exclusion, deduplication, header hash exclusion, URL fragment exclusion, double-colon-only metadata, daily note pattern matching
+- Block and ParsedPage dataclass stubs included for Task 3
+
+---
+
+## 2026-03-08 — Task 1: Project Scaffolding (DONE)
+- Created directory structure: src/, tests/, scripts/, data/, backups/
+- Created pyproject.toml (pytest, ruff as dev deps, python >=3.11)
+- Created Makefile (test, lint, format, import, check, dev targets)
+- Created .gitignore (db, backups, mds, data, xlsx, zip, ipynb, DS_Store)
+- Created src/__init__.py, src/config.py (paths and settings)
+- Created tests/conftest.py (db fixture stub, sample_content fixture)
+- Added smoke test (test_smoke.py) for import verification
+- Verified: `make check` passes (lint clean, 1 test green)
+
+---
+
 ## 2026-03-08 — Critical Review Decisions Applied
 
 Applied 12 decisions from critical review of the requirement review methodology:

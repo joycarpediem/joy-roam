@@ -3,7 +3,7 @@
 ## Phase 1: Parser + Database + Import + CLI
 
 ### Task 1: Project Scaffolding
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1 hr
 **Scope:**
 - Create directory structure: `src/`, `tests/`, `scripts/`, `data/`, `docs/design/`
@@ -17,7 +17,7 @@
 ---
 
 ### Task 2: Parser — Link & Tag Extraction
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Task 1
 **TDD Cycle:**
@@ -43,17 +43,27 @@
 ---
 
 ### Task 2.5: Parser — Real Data Exploration
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1-2 hrs
 **Depends on:** Task 2
 **Scope:**
 - Run `extract_links()`, `extract_tags()`, `extract_metadata()` against every file in `mds/`
-- Collect and categorize all unmatched/unexpected patterns:
-  - Lines that aren't bullets and aren't empty
-  - Indentation patterns (what spacing values actually occur?)
-  - Link patterns that don't match `[[...]]` regex
-  - Metadata lines that use single `:` instead of `::`
-  - Any other surprises
+- **Pattern census** — count files containing each pattern type:
+  - `{{[[DONE]]}}` / `{{[[TODO]]}}` task markers
+  - Metadata `::` pairs
+  - Non-bullet lines (no `- ` prefix, not empty)
+  - Empty `[[]]` links
+  - Embeds (`{{pdf:`, `{{iframe:`, etc.)
+  - Images (`![](...)`)
+  - Readwise highlight markers (`#Readwise`, `Location`, `highlights`)
+- **Indentation census** — for every bullet line, record the leading-space count. Report the distinct widths and their frequencies (e.g., 0: 1200, 4: 800, 8: 300, 2: 5)
+- **Anomaly log** — files that don't match any expected pattern:
+  - Files with no bullets at all (content but no `- `)
+  - Lines with tab indentation instead of spaces
+  - Unusual indent widths (odd numbers, 2-space, etc.)
+  - Any `[[link]]` text that contains newlines or nested `[[`
+- **Duplicate title check** — detect filenames that would produce the same page title (case collisions, trailing whitespace, normalization issues). List all duplicates for manual review before deciding on a handling strategy
+- **Golden test set** — select ~10-15 representative files covering every edge case discovered. Copy their content into `tests/fixtures/` (or inline as test constants) for use as test fixtures throughout the project
 - Output a summary report (print to console, not stored)
 - Update design decisions in CONTRACTS.md and LLD if new patterns found
 - Update Task 3 scope if block tree assumptions change
@@ -62,7 +72,7 @@
 ---
 
 ### Task 3: Parser — Block Tree Parsing
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2-3 hrs
 **Depends on:** Task 2.5
 **TDD Cycle:**
@@ -85,7 +95,7 @@
 ---
 
 ### Task 4: Database — Schema & Page CRUD
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Task 1
 **TDD Cycle:**
@@ -112,7 +122,7 @@
 ---
 
 ### Task 3.5: Consistency Audit — After Parser Tasks
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 30 min
 **Depends on:** Task 3
 **Scope:**
@@ -125,7 +135,7 @@
 ---
 
 ### Task 5: Database — Blocks, Links & Backlink Queries
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2-3 hrs
 **Depends on:** Task 4
 **TDD Cycle:**
@@ -146,7 +156,7 @@
 ---
 
 ### Task 6: Database — Tags, Metadata & Full-Text Search
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Task 4
 **TDD Cycle:**
@@ -171,7 +181,7 @@
 ---
 
 ### Task 7: Backup Module
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1 hr
 **Depends on:** Task 4
 **TDD Cycle:**
@@ -189,7 +199,7 @@
 ---
 
 ### Task 8: Page Service
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Tasks 3, 5, 6
 **TDD Cycle:**
@@ -213,7 +223,7 @@
 ---
 
 ### Task 8.5: Consistency Audit — After Page Service
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 30 min
 **Depends on:** Task 8
 **Scope:**
@@ -226,7 +236,7 @@
 ---
 
 ### Task 9: Import Script
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Task 8
 **TDD Cycle:**
@@ -246,7 +256,7 @@
 ---
 
 ### Task 10: Integration Tests (Cross-Module Workflows)
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** Task 8
 **Scope:**
@@ -262,11 +272,18 @@
 ---
 
 ### Task 11: Real Data Import & Cleanup
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1-2 hrs
 **Depends on:** Tasks 9, 10
 **Scope:**
 - Run full import against real `mds/` directory
+- **Roundtrip validation** — automated script (can be a test) that verifies:
+  - For every non-empty `.md` file in `mds/`, a page with matching title exists in the DB
+  - Every imported page has block count > 0
+  - `pages.content` matches the original file content (byte-for-byte or after consistent newline normalization)
+  - Link counts match: links extracted from raw markdown vs links stored in DB for each page
+  - No extra pages in DB that don't correspond to a source file
+  - Flag any mismatches for manual review
 - Spot-check via Python REPL:
   - Query backlinks for known pages (e.g., "RTMIS", "Tom")
   - Search for known terms
@@ -278,7 +295,7 @@
 ---
 
 ### Task 11.5: Final Consistency Audit
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 30 min
 **Depends on:** Task 11
 **Scope:**

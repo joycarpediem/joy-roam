@@ -155,7 +155,10 @@ If implementation reveals a design decision should change:
 - **Do not create new files** that aren't in the project structure above. If a new file seems needed, ask first.
 - **Do not refactor working code** unless the current task specifically requires it. "While I'm here" refactors are how regressions start.
 - **Do not change the database schema** without updating `docs/design/lld.md` in the same commit. Schema and docs must always match.
-- **Do not implement a new feature request without first presenting a requirement review.** Clarify scope, check impact on existing code, check conflicts with design decisions, identify edge cases, question necessity, and flag risks. Present the analysis before writing code. Exceptions: bug fixes, pre-defined tasks in `docs/tasks.md`, and typo/formatting fixes.
+- **Do not implement a new feature request without first presenting a requirement review.** The review has two phases that MUST happen in order:
+  - **Phase 1 — Pushback (present FIRST, before any scoping):** Question whether this is needed at all. Challenge assumptions. Propose simpler alternatives (can existing features solve this? is this premature?). Ask the user to clarify intent. Do NOT proceed to Phase 2 until the user confirms the feature is still wanted after pushback.
+  - **Phase 2 — Technical scoping (only after Phase 1 is resolved):** Clarify scope, check impact on existing code, check conflicts with design decisions, identify edge cases, and flag risks. Present the analysis before writing code.
+  - **Exceptions:** bug fixes, pre-defined tasks in `docs/tasks.md`, and typo/formatting fixes.
 
 ## Stable Interfaces (do not change signatures without updating all callers)
 

@@ -333,14 +333,28 @@ Time to set this up: ~1 hour. Time it saves: every hour after that.
 
 ## 11. Requirement Review Protocol
 
-Before implementing any new feature request (not in the existing task list), the agent should perform a structured review:
+Before implementing any new feature request (not in the existing task list), the agent MUST perform a two-phase review. The phases are sequential — do NOT skip to Phase 2.
+
+### Phase 1 — Pushback (present FIRST)
+
+Challenge the request before scoping it. Present these questions to the user and WAIT for confirmation before proceeding:
+
+1. **Question necessity** — Is this actually needed now, or is it premature?
+2. **Challenge assumptions** — Is the stated problem the real problem? Are there simpler framings?
+3. **Propose alternatives** — Can existing features solve this? Would a simpler approach work?
+4. **Clarify intent** — What's the actual workflow the user is trying to enable?
+
+Do NOT proceed to Phase 2 until the user confirms the feature is still wanted after pushback.
+
+### Phase 2 — Technical Scoping (only after Phase 1)
+
+Once the user confirms the feature is needed:
 
 1. **Clarify scope** — What exactly is being asked? What's in, what's out?
 2. **Check impact** — Which existing modules, tests, and contracts does this touch?
 3. **Check conflicts** — Does this contradict any existing design decisions or contracts?
 4. **Identify edge cases** — What happens with empty input, duplicates, missing data?
-5. **Question necessity** — Is this actually needed now, or is it premature?
-6. **Flag risks** — What could go wrong? What's hard to reverse?
+5. **Flag risks** — What could go wrong? What's hard to reverse?
 
 Present the analysis to the user before writing code. This prevents wasted work when the request needs refinement.
 
