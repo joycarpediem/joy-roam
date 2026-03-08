@@ -24,12 +24,23 @@ When adding a new contract, include the reason it exists.
 - `init_db()` always enables WAL mode and runs integrity_check.
 - All multi-step write operations are wrapped in a transaction.
 - `pages_fts` is kept in sync with `pages` via SQLite triggers (INSERT, UPDATE, DELETE). Application code must NOT manually call `sync_fts()`. Reason: triggers make sync impossible to forget as new code paths are added (API, UI, CLI).
+- **Blocks are the source of truth** for content structure (Phase 2+). `pages.content` is a derived/cached field rebuilt from blocks by `rebuild_page_content()`. Reason: the block editor sends granular block operations (create, edit, move, delete) — not full page content.
+- Every block mutation (`create_block`, `update_block_content`, `move_block`, `delete_block`) MUST call `rebuild_page_content()` to keep `pages.content` and FTS in sync. Reason: without this, search results and export would go stale.
+- `update_block_content()` MUST re-extract links from the new content. Reason: block text changes may add or remove `[[links]]` and `#tags`.
+- `move_block()` MUST update sibling orders at both the old and new positions. Reason: gaps or collisions in order values break block tree rendering.
+- `delete_block()` cascades to children via ON DELETE CASCADE (same as `delete_page`). MUST close the sibling order gap after deletion.
 
 ## Page Service (`src/pages.py`)
 - `pages.py` is the ONLY module that combines parser + database.
 - `scripts/import_roam.py` calls `pages.py` functions, never `database.py` directly for page operations.
 - `create_page()` must parse content and insert blocks/links/tags/metadata/FTS in one transaction.
 - `update_page()` must delete old blocks/links/tags/metadata, re-parse, and re-insert in one transaction.
+- Phase 1 page-level functions (`create_page`, `update_page`) remain for the import path. Phase 2 block-level operations go through `database.py` directly from the API layer. Reason: the API needs granular block CRUD, not full-page re-parse.
+
+## API (`src/api/`)
+- API routes NEVER import `parser.py` directly. Block content parsing (link extraction) is handled by `database.py` block CRUD functions. Reason: keeps the same layering — API calls database functions, parser is called internally.
+- Every API endpoint that modifies data MUST return the updated resource in the response. Reason: the frontend needs the server-assigned IDs and computed fields without a separate GET.
+- The API MUST NOT hold the SQLite connection open across async operations. Reason: SQLite is not thread-safe; one connection per request lifecycle.
 
 ## Backup (`src/backup.py`)
 - Never deletes the current database file.

@@ -37,20 +37,23 @@ Before writing any code in a new session:
 4. **No `is_highlight_page` column** — was a Readwise artifact, not useful.
 5. **`bookmarked` flag on pages** — user-set flag for quick access to key topics.
 6. **Page revisions** — every update saves old content to `page_revisions` before overwriting.
-7. **No external runtime dependencies** — stdlib only (sqlite3, pathlib, dataclasses, re). Dev deps: pytest, ruff.
+7. **Runtime dependencies** — Phase 1: stdlib only. Phase 2+: `fastapi`, `uvicorn`. Dev deps: pytest, ruff, httpx.
 8. **Data never in git** — DB, backups, `mds/`, xlsx, zip files are all gitignored.
 9-15. **Parser & import behavior rules** (non-bullet concat, TODO/DONE handling, empty link filtering, relative indent, metadata `::` only, empty page skip, dual storage) — see `CONTRACTS.md` for authoritative details.
+16. **Blocks are the source of truth** (Phase 2+) — `pages.content` is a derived/cached field rebuilt from blocks by `rebuild_page_content()`. The block editor sends granular block operations, not full page content.
+17. **Auto-save via block-level API** — every block mutation (create, edit, move, delete) persists immediately. No explicit save button. `rebuild_page_content()` keeps FTS in sync after each mutation.
 
 ## Architecture
 
 ```
-mds/ (one-time seed) → parser.py → database.py → SQLite DB
-                                                    ├── pages (title, content, bookmarked)
-                                                    ├── blocks (bullet tree, parent-child)
-                                                    ├── links (block → target page title)
-                                                    ├── tags, metadata
-                                                    ├── page_revisions
-                                                    └── pages_fts (full-text search)
+Phase 1 (import):  mds/ → parser.py → pages.py → database.py → SQLite DB
+Phase 2+ (app):    React Frontend → FastAPI API → database.py → SQLite DB
+                                                                  ├── blocks (source of truth)
+                                                                  ├── pages (content derived from blocks)
+                                                                  ├── links (block → target page title)
+                                                                  ├── tags, metadata
+                                                                  ├── page_revisions
+                                                                  └── pages_fts (full-text search)
 ```
 
 ## Project Structure
@@ -59,9 +62,18 @@ mds/ (one-time seed) → parser.py → database.py → SQLite DB
 src/
 ├── config.py       — paths, settings
 ├── parser.py       — roam markdown → ParsedPage (no DB access)
-├── database.py     — sqlite schema, CRUD, queries, backup
-├── pages.py        — high-level page service (parser + database combined)
-└── backup.py       — db backup + cleanup
+├── database.py     — sqlite schema, CRUD, queries (incl. block-level CRUD)
+├── pages.py        — high-level page service (parser + database combined, import path)
+├── backup.py       — db backup + cleanup
+└── api/
+    ├── __init__.py
+    ├── app.py          — FastAPI app, CORS, lifespan
+    ├── deps.py         — dependency injection (db connection)
+    ├── models.py       — Pydantic request/response models
+    ├── routes_pages.py — page + bookmark endpoints
+    ├── routes_blocks.py — block CRUD endpoints
+    └── routes_query.py — search, browse, daily notes, recent, autocomplete
+frontend/               — React + Vite app (Phase 3)
 scripts/
 └── import_roam.py  — one-time import CLI
 tests/
@@ -69,7 +81,9 @@ tests/
 ├── test_parser.py
 ├── test_database.py
 ├── test_pages.py
-└── test_import.py
+├── test_import.py
+├── test_api.py         — API endpoint tests (Phase 2)
+└── test_api_integration.py — API workflow tests (Phase 2)
 ```
 
 ## Development Workflow
@@ -120,6 +134,7 @@ make format    # ruff format src/ tests/
 make import    # python scripts/import_roam.py --source mds/
 make check     # lint + test + integration tests — RUN BEFORE EVERY COMMIT
 make dev       # test + lint
+make serve     # uvicorn src.api.app:app --reload --port 8000 (Phase 2)
 ```
 
 ## Process Rules
@@ -151,7 +166,7 @@ If implementation reveals a design decision should change:
 
 - **Do not add features, refactoring, or "improvements" beyond the current task scope.** If you notice something worth improving, note it in CHANGELOG.md under a "Future" heading — do not act on it.
 - **Do not delete or weaken a test to make it pass.** Fix the code, not the test. The only exception is if the test itself has a bug (wrong expected value).
-- **Do not add new dependencies** without asking the user. This project uses stdlib only at runtime.
+- **Do not add new dependencies** without asking the user. Approved runtime deps: `fastapi`, `uvicorn`. Approved dev deps: `pytest`, `ruff`, `httpx`.
 - **Do not create new files** that aren't in the project structure above. If a new file seems needed, ask first.
 - **Do not refactor working code** unless the current task specifically requires it. "While I'm here" refactors are how regressions start.
 - **Do not change the database schema** without updating `docs/design/lld.md` in the same commit. Schema and docs must always match.
@@ -168,6 +183,9 @@ These are frozen once implemented. Changing them requires updating every caller 
 - `create_page(conn, title, content) -> int`
 - `get_backlinks(conn, target_title) -> list[BacklinkResult]`
 - `search(conn, query) -> list[SearchResult]`
+- `create_block(conn, page_id, content, parent_id, order) -> int` (Phase 2)
+- `update_block_content(conn, block_id, content) -> None` (Phase 2)
+- `rebuild_page_content(conn, page_id) -> None` (Phase 2)
 
 ## Roam Markdown Patterns (for parser)
 
@@ -181,10 +199,10 @@ These are frozen once implemented. Changing them requires updating every caller 
 
 ## Phasing
 
-- **Phase 1 (current):** Parser + Database + Import + CLI (no web UI)
-- **Phase 2:** FastAPI API (CRUD, search, backlinks endpoints)
-- **Phase 3:** Frontend (framework TBD)
-- **Phase 4:** Polish (graph view, tag browser, shortcuts)
+- **Phase 1 (done):** Parser + Database + Import + CLI
+- **Phase 2 (current):** FastAPI API + DB evolution (block-level CRUD, REST endpoints, auto-save)
+- **Phase 3:** React Frontend (BlockNote editor, journal feed, search, browse, sidebar)
+- **Phase 4:** Polish (graph view, tag browser, keyboard shortcuts)
 
 ## Safety Rules
 

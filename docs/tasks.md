@@ -307,17 +307,353 @@
 
 ---
 
-## Phase 2: FastAPI API (future)
+## Phase 2: Backend — API + Database Evolution
 
-### Task P2-X: rebuild_blocks() Utility
-**Status:** TODO (Phase 2)
+### Task P2-1: Design Doc Updates
+**Status:** DONE
+**Estimate:** 1 hr
 **Scope:**
-- Implement `rebuild_blocks(conn, page_id)` — re-parses `pages.content` and reconstructs blocks
-- Delete existing blocks for the page, re-run `parse_page` + `insert_blocks`
-- Useful if blocks get corrupted or parser logic changes
-- Add to page service as a recovery/maintenance function
+- Update HLD: new architecture (FastAPI + React), updated phasing, new requirements (F13-F17)
+- Update LLD: block-level CRUD pseudo code, API schemas, Pydantic models, schema changes (`last_viewed_at`), new queries (browse, autocomplete, daily notes pagination), test plan
+- Update CONTRACTS.md: blocks as source of truth, block mutation contracts, API contracts
+- Update CLAUDE.md: new decisions (16-17), project structure, dependencies, stable interfaces, phasing
 
-_Remaining Phase 2 tasks to be defined when Phase 1 is complete._
+---
 
-## Phase 3: Frontend (future)
-_Tasks to be defined when Phase 2 is complete._
+### Task P2-2: Dependencies + Project Structure
+**Status:** TODO
+**Estimate:** 1 hr
+**Depends on:** P2-1
+**Scope:**
+- Add `fastapi`, `uvicorn[standard]` to pyproject.toml dependencies
+- Add `httpx` to dev dependencies (for FastAPI TestClient)
+- Create `src/api/` package: `__init__.py`, `app.py`, `deps.py`, `models.py`, `routes_pages.py`, `routes_blocks.py`, `routes_query.py`
+- Update Makefile: add `serve` target
+- Update `.gitignore`: add `node_modules/`, `frontend/dist/`
+- Verify: `make lint` passes on new empty files
+**Tests:** None (scaffolding only)
+
+---
+
+### Task P2-3: Database — Block-Level CRUD
+**Status:** TODO
+**Estimate:** 3 hrs
+**Depends on:** P2-1
+**TDD Cycle:**
+- Write tests in `tests/test_database.py`:
+  - `test_create_block` — single block created with correct content/order
+  - `test_create_block_shifts_siblings` — inserting at order 1 shifts existing siblings
+  - `test_update_block_content` — content updated, old links removed, new links inserted
+  - `test_move_block_indent` — block moved under new parent, indent updated
+  - `test_move_block_reorder` — block moved to different order, sibling orders adjusted
+  - `test_delete_block_cascades_children` — deleting parent removes children and their links
+  - `test_delete_block_closes_gap` — sibling orders re-packed after deletion
+  - `test_rebuild_page_content` — pages.content reconstructed from block tree
+  - `test_rebuild_page_content_updates_fts` — FTS searchable after rebuild
+- Implement in `src/database.py`:
+  - `create_block(conn, page_id, content, parent_id=None, order=0) -> int`
+  - `update_block_content(conn, block_id, content) -> None`
+  - `move_block(conn, block_id, new_parent_id, new_order) -> None`
+  - `delete_block(conn, block_id) -> None`
+  - `rebuild_page_content(conn, page_id) -> None`
+- Verify: `make check`
+
+---
+
+### Task P2-4: Database — Recent Pages + Schema Migration
+**Status:** TODO
+**Estimate:** 1 hr
+**Depends on:** P2-1
+**TDD Cycle:**
+- Write tests:
+  - `test_last_viewed_at_column_exists` — schema has the column
+  - `test_record_page_view` — last_viewed_at updated
+  - `test_get_recent_pages` — returns pages in most-recent-viewed-first order
+  - `test_get_recent_pages_excludes_unviewed` — pages with NULL last_viewed_at excluded
+- Implement in `src/database.py`:
+  - Add `last_viewed_at` column to pages table in schema
+  - `record_page_view(conn, page_id) -> None`
+  - `get_recent_pages(conn, limit=20) -> list`
+- Note: existing DB needs migration (ALTER TABLE). Handle in `init_db()`.
+- Verify: `make check`
+
+---
+
+### Task P2-5: Database — Browse Query
+**Status:** TODO
+**Estimate:** 1.5 hrs
+**Depends on:** P2-1
+**TDD Cycle:**
+- Write tests:
+  - `test_browse_list_pages_with_counts` — pages returned with correct backlink counts
+  - `test_browse_list_tags_with_counts` — tags returned with correct page counts
+  - `test_browse_list_combined` — pages and tags in one result set
+  - `test_browse_list_filter` — text filter narrows results
+  - `test_browse_list_last_ref_date` — last reference date is correct
+- Implement in `src/database.py`:
+  - `get_browse_list(conn, query=None) -> list[dict]`
+- Verify: `make check`
+
+---
+
+### Task P2-6: Database — Autocomplete + Daily Notes Pagination
+**Status:** TODO
+**Estimate:** 1.5 hrs
+**Depends on:** P2-1
+**TDD Cycle:**
+- Write tests:
+  - `test_autocomplete_prefix_match` — returns matching titles
+  - `test_autocomplete_no_match` — returns empty list
+  - `test_autocomplete_limit` — respects limit parameter
+  - `test_get_daily_notes_order` — newest first
+  - `test_get_daily_notes_pagination` — `before` parameter filters correctly
+  - `test_get_daily_notes_excludes_non_daily` — topic pages not included
+- Implement in `src/database.py`:
+  - `autocomplete_pages(conn, prefix, limit=10) -> list[str]`
+  - `get_daily_notes(conn, before=None, limit=10) -> list`
+- Verify: `make check`
+
+---
+
+### Task P2-7: FastAPI App Setup
+**Status:** TODO
+**Estimate:** 1.5 hrs
+**Depends on:** P2-2
+**TDD Cycle:**
+- Write tests in `tests/test_api.py`:
+  - `test_health_check` — GET /api/health returns 200
+  - `test_cors_headers` — CORS headers present in response
+- Implement in `src/api/`:
+  - `app.py`: FastAPI app with lifespan (init_db, backup_on_startup), CORS middleware, static file mounting
+  - `deps.py`: `get_db()` dependency that returns connection from app state
+  - Health check endpoint
+- Verify: `make check`
+
+---
+
+### Task P2-8: API — Page + Bookmark Endpoints
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P2-7
+**TDD Cycle:**
+- Write tests in `tests/test_api.py`:
+  - `test_create_page_api` — POST /api/pages returns 201 with page
+  - `test_get_page_api` — GET /api/pages/{title} returns page with blocks + backlinks
+  - `test_get_page_not_found_api` — 404 for nonexistent page
+  - `test_delete_page_api` — DELETE /api/pages/{id} returns 204
+  - `test_toggle_bookmark_api` — PUT /api/pages/{id}/bookmark flips flag
+  - `test_get_bookmarks_api` — GET /api/bookmarks returns bookmarked pages
+- Implement in `src/api/`:
+  - `models.py`: Pydantic models (CreatePageRequest, PageResponse, PageWithBacklinksResponse, BacklinkResponse, BlockResponse)
+  - `routes_pages.py`: page + bookmark endpoints
+- Verify: `make check`
+
+---
+
+### Task P2-9: API — Block Mutation Endpoints
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P2-3, P2-7
+**TDD Cycle:**
+- Write tests in `tests/test_api.py`:
+  - `test_create_block_api` — POST /api/pages/{id}/blocks returns 201 with block
+  - `test_update_block_api` — PUT /api/blocks/{id} returns updated block
+  - `test_move_block_api` — PUT /api/blocks/{id}/move returns moved block
+  - `test_delete_block_api` — DELETE /api/blocks/{id} returns 204
+  - `test_block_edit_rebuilds_content` — page content updated after block edit
+- Implement in `src/api/`:
+  - `models.py`: CreateBlockRequest, UpdateBlockRequest, MoveBlockRequest
+  - `routes_blocks.py`: block CRUD endpoints
+- Verify: `make check`
+
+---
+
+### Task P2-10: API — Daily Notes, Search, Browse, Recent, Autocomplete
+**Status:** TODO
+**Estimate:** 2.5 hrs
+**Depends on:** P2-4, P2-5, P2-6, P2-7
+**TDD Cycle:**
+- Write tests in `tests/test_api.py`:
+  - `test_daily_notes_api` — GET /api/daily-notes returns paginated daily notes
+  - `test_create_daily_note_api` — POST /api/daily-notes creates today's note
+  - `test_search_api` — GET /api/search?q= returns results
+  - `test_browse_api` — GET /api/browse returns pages + tags with counts
+  - `test_recent_api` — GET /api/recent returns recently viewed
+  - `test_autocomplete_api` — GET /api/autocomplete?q= returns matching titles
+- Implement in `src/api/`:
+  - `models.py`: SearchResultResponse, BrowseItemResponse, DailyNoteResponse
+  - `routes_query.py`: all query endpoints
+- Verify: `make check`
+
+---
+
+### Task P2-11: API Integration Tests
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P2-8, P2-9, P2-10
+**Scope:**
+- Write `tests/test_api_integration.py`:
+  - `test_create_page_then_edit_blocks` — create page → add block → edit → verify content rebuilt
+  - `test_block_edit_updates_backlinks` — edit block to add [[link]] → verify backlink appears
+  - `test_daily_notes_feed` — create 3 daily notes → paginate → verify order
+  - `test_auto_save_flow` — create → update → move → verify all persisted
+  - `test_browse_reflects_block_edits` — edit block to add link → browse shows updated counts
+- Verify: `make check`
+
+---
+
+### Task P2-12: Consistency Audit
+**Status:** TODO
+**Estimate:** 30 min
+**Depends on:** P2-11
+**Scope:**
+- Re-read CLAUDE.md, CONTRACTS.md, LLD, HLD
+- Verify all Phase 2 contracts match implementation
+- Verify API endpoints match LLD spec
+- Verify block CRUD contracts hold
+- Log audit in CHANGELOG.md
+
+---
+
+## Phase 3: React Frontend
+
+### Task P3-1: React + Vite Scaffolding
+**Status:** TODO
+**Estimate:** 1 hr
+**Depends on:** P2-8
+**Scope:**
+- Initialize `frontend/` with Vite + React + TypeScript
+- Install dependencies: `@blocknote/core`, `@blocknote/react`, `react-router-dom`
+- Configure Vite proxy: `/api/*` → `http://localhost:8000`
+- Add to Makefile: `frontend-dev`, `frontend-build` targets
+- Verify: `npm run dev` starts, proxy works
+
+---
+
+### Task P3-2: Layout + Routing
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P3-1
+**Scope:**
+- App shell: top search bar, collapsible sidebar, main content area
+- Routes: `/` (journal feed), `/page/:title` (page view), `/browse` (browse page)
+- Sidebar component with Favourites, Recent, Browse nav items
+- Toggle open/close sidebar
+- Clean modern styling with accents (not bare-bones, not over-designed)
+**Tests:** Component tests for sidebar toggle, route rendering
+
+---
+
+### Task P3-3: Block Editor Component
+**Status:** TODO
+**Estimate:** 3 hrs
+**Depends on:** P3-1, P2-9
+**Scope:**
+- BlockNote editor integration
+- Enter to create new block, Tab/Shift+Tab to indent/outdent
+- Bold/italic/highlight formatting
+- Slash commands
+- Auto-save: debounced API calls on block content change
+- Block creation/deletion via API
+**Tests:** Component tests for auto-save trigger, block creation callback
+
+---
+
+### Task P3-4: Page View
+**Status:** TODO
+**Estimate:** 2.5 hrs
+**Depends on:** P3-3, P2-8
+**Scope:**
+- Fetch page data from `GET /api/pages/{title}`
+- Render block editor with page's block tree
+- Display metadata (Author, Category, URL) if present
+- Read-only clickable backlinks section at bottom
+- Click backlink → navigate to source page
+**Tests:** Component tests for backlink rendering, navigation on click
+
+---
+
+### Task P3-5: Daily Notes Feed
+**Status:** TODO
+**Estimate:** 3 hrs
+**Depends on:** P3-3, P2-10
+**Scope:**
+- Home screen (`/` route)
+- Infinite scroll: fetch from `GET /api/daily-notes?before=&limit=`
+- Each daily note rendered as a full editable block editor
+- "New daily note" button → `POST /api/daily-notes` → prepend to feed
+- Today's note at top
+**Tests:** Component tests for infinite scroll trigger, new note creation
+
+---
+
+### Task P3-6: Sidebar — Favourites + Recent
+**Status:** TODO
+**Estimate:** 1.5 hrs
+**Depends on:** P3-2, P2-8
+**Scope:**
+- Fetch bookmarks from `GET /api/bookmarks`
+- Fetch recent from `GET /api/recent`
+- Click item → navigate to `/page/{title}`
+- Auto-refresh on page view (recent updates)
+**Tests:** Component tests for list rendering, navigation
+
+---
+
+### Task P3-7: Search
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P3-2, P2-10
+**Scope:**
+- Search bar in top area
+- Debounced query to `GET /api/search?q=`
+- Results dropdown with title and snippet
+- Click result → navigate to `/page/{title}`
+- Keyboard navigation (up/down/enter)
+**Tests:** Component tests for debounce, result rendering
+
+---
+
+### Task P3-8: Browse Page
+**Status:** TODO
+**Estimate:** 2 hrs
+**Depends on:** P3-2, P2-10
+**Scope:**
+- Route: `/browse`
+- Fetch from `GET /api/browse?q=`
+- Searchable list of all pages + hashtags
+- Each item shows: name, reference count, last reference date, type (page/tag)
+- Click → navigate to `/page/{title}`
+**Tests:** Component tests for filtering, item rendering
+
+---
+
+### Task P3-9: `[[link]]` Autocomplete + `#tag` Support
+**Status:** TODO
+**Estimate:** 2.5 hrs
+**Depends on:** P3-3, P2-10
+**Scope:**
+- In BlockNote editor, typing `[[` triggers autocomplete dropdown
+- Fetch suggestions from `GET /api/autocomplete?q=`
+- Select suggestion → insert as link
+- `#tag` text styled distinctly and clickable (navigates to tag page)
+**Tests:** Component tests for autocomplete trigger, suggestion rendering
+
+---
+
+### Task P3-10: Styling + Polish
+**Status:** TODO
+**Estimate:** 3 hrs
+**Depends on:** P3-4, P3-5, P3-6, P3-7, P3-8
+**Scope:**
+- Consistent design system: typography, colors, spacing
+- Clean modern aesthetic with accents (warm, not sterile)
+- Responsive sidebar
+- Loading states, empty states
+- Smooth transitions
+**Tests:** Manual verification only
+
+---
+
+## Phase 4: Polish (future)
+_Tasks to be defined when Phase 3 is complete. Candidates: graph view, tag browser, keyboard shortcuts._

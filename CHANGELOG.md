@@ -2,6 +2,16 @@
 
 Track what changed, why, and any gotchas for future sessions.
 
+## 2026-03-08 — Phase 2 + Phase 3 Planning Complete
+- UI spec finalized: journal feed (infinite scroll, editable daily notes), page view (BlockNote editor + backlinks), sidebar (favourites, recent, browse), search, browse page
+- Architecture decision: blocks become source of truth, pages.content is derived/cached, block-level API for auto-save
+- Tech stack chosen: FastAPI + React + BlockNote + Vite
+- 22 tasks defined: 12 backend (P2-1 to P2-12), 10 frontend (P3-1 to P3-10)
+- Design docs updated: HLD (new requirements F13-F17, architecture, phasing), LLD (block CRUD, API schemas, Pydantic models, test plan), CONTRACTS.md (6 new contracts), CLAUDE.md (new decisions, project structure, stable interfaces)
+- Key design change: `pages.content` shifts from source of truth to derived field rebuilt from blocks
+
+---
+
 ## 2026-03-08 — Tags as Links (block-level tag aggregation)
 - Added extract_references() that combines [[links]] and #tags into a single list
 - Block.links now includes tags (e.g., #Akvo → link to "Akvo")

@@ -6,18 +6,20 @@
 
 ```sql
 CREATE TABLE pages (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    title       TEXT UNIQUE NOT NULL,
-    content     TEXT NOT NULL DEFAULT '',   -- raw markdown (full page)
-    bookmarked  BOOLEAN DEFAULT FALSE,
-    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    title           TEXT UNIQUE NOT NULL,
+    content         TEXT NOT NULL DEFAULT '',   -- derived from blocks (cached for FTS/export)
+    bookmarked      BOOLEAN DEFAULT FALSE,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_viewed_at  TIMESTAMP                  -- NULL until first view (Phase 2)
 );
 ```
 
 - `title` is unique and derived from the filename (minus `.md` extension)
-- `content` stores the full raw markdown for reconstruction/export
+- `content` stores the full raw markdown — **derived/cached field** rebuilt from blocks (Phase 2+). Still used for FTS and export.
 - `bookmarked` is a user-set flag for quick access to key pages
+- `last_viewed_at` tracks when the page was last opened (for Recent pages sidebar)
 
 ### 1.2 blocks
 
@@ -639,3 +641,356 @@ dev = ["pytest", "ruff"]
 ```
 
 No external runtime dependencies. SQLite and all parsing use the standard library.
+
+---
+
+## 7. Phase 2: Block-Level CRUD (database.py additions)
+
+> Phase 1 functions (`insert_blocks`, `insert_page`, etc.) remain for the import path. Phase 2 adds granular block operations for the editor.
+
+### 7.1 Block-Level CRUD
+
+```
+function create_block(conn, page_id, content, parent_id=None, order=0) -> block_id:
+    """Create a single block. Extract and insert links. Return new block ID."""
+    INSERT INTO blocks (page_id, parent_id, content, "order", indent)
+        VALUES (?, ?, ?, ?, computed_indent)
+    block_id = lastrowid
+
+    # Shift siblings: increment order of existing siblings at >= this position
+    UPDATE blocks SET "order" = "order" + 1
+        WHERE page_id = ? AND parent_id IS ? AND "order" >= ? AND id != block_id
+
+    # Extract and insert links
+    refs = extract_references(content)
+    for ref in refs:
+        INSERT OR IGNORE INTO links (source_block_id, source_page_id, target_title)
+            VALUES (block_id, page_id, ref)
+
+    rebuild_page_content(conn, page_id)
+    return block_id
+
+function update_block_content(conn, block_id, new_content):
+    """Update a block's text. Re-extract links."""
+    UPDATE blocks SET content = ? WHERE id = ?
+
+    # Re-extract links: delete old, insert new
+    DELETE FROM links WHERE source_block_id = ?
+    refs = extract_references(new_content)
+    page_id = get_page_id_for_block(conn, block_id)
+    for ref in refs:
+        INSERT OR IGNORE INTO links (source_block_id, source_page_id, target_title)
+            VALUES (block_id, page_id, ref)
+
+    rebuild_page_content(conn, page_id)
+
+function move_block(conn, block_id, new_parent_id, new_order):
+    """Move a block to a new parent and/or order. Update indent."""
+    old_parent_id, old_order, page_id = get_block_position(conn, block_id)
+
+    # Close gap at old position
+    UPDATE blocks SET "order" = "order" - 1
+        WHERE page_id = ? AND parent_id IS old_parent_id AND "order" > old_order
+
+    # Open gap at new position
+    UPDATE blocks SET "order" = "order" + 1
+        WHERE page_id = ? AND parent_id IS new_parent_id AND "order" >= new_order
+
+    # Move the block
+    new_indent = compute_indent(conn, new_parent_id)
+    UPDATE blocks SET parent_id = ?, "order" = ?, indent = ?
+        WHERE id = block_id
+
+    # Recursively update children's indent
+    update_children_indent(conn, block_id, new_indent + 1)
+
+    rebuild_page_content(conn, page_id)
+
+function delete_block(conn, block_id):
+    """Delete a block and its children (CASCADE). Close sibling gap."""
+    parent_id, order, page_id = get_block_position(conn, block_id)
+
+    DELETE FROM blocks WHERE id = ?  -- CASCADE deletes children + their links
+
+    # Close gap
+    UPDATE blocks SET "order" = "order" - 1
+        WHERE page_id = ? AND parent_id IS parent_id AND "order" > order
+
+    rebuild_page_content(conn, page_id)
+```
+
+### 7.2 Rebuild Page Content
+
+```
+function rebuild_page_content(conn, page_id):
+    """Reconstruct pages.content from the block tree. Updates FTS via trigger."""
+    blocks = get_blocks_tree(conn, page_id)  -- fetch full tree ordered
+    content = render_blocks_to_markdown(blocks)  -- "- text\n    - child\n..."
+    UPDATE pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    -- FTS trigger fires automatically
+```
+
+### 7.3 Recent Pages
+
+```
+function record_page_view(conn, page_id):
+    UPDATE pages SET last_viewed_at = CURRENT_TIMESTAMP WHERE id = ?
+
+function get_recent_pages(conn, limit=20) -> list[Page]:
+    SELECT id, title, updated_at, last_viewed_at
+    FROM pages WHERE last_viewed_at IS NOT NULL
+    ORDER BY last_viewed_at DESC LIMIT ?
+```
+
+### 7.4 Browse Query
+
+```
+function get_browse_list(conn, query=None) -> list[BrowseItem]:
+    """All pages + hashtags with reference counts and last reference date."""
+    -- Pages with backlink counts
+    SELECT p.title, COUNT(DISTINCT l.id) as ref_count,
+           MAX(src_p.updated_at) as last_ref_date, 'page' as item_type
+    FROM pages p
+    LEFT JOIN links l ON l.target_title = p.title
+    LEFT JOIN blocks b ON l.source_block_id = b.id
+    LEFT JOIN pages src_p ON b.page_id = src_p.id
+    WHERE (? IS NULL OR p.title LIKE '%' || ? || '%')
+    GROUP BY p.id
+
+    UNION ALL
+
+    -- Tags with reference counts
+    SELECT t.tag as title, COUNT(DISTINCT t.page_id) as ref_count,
+           MAX(p.updated_at) as last_ref_date, 'tag' as item_type
+    FROM tags t
+    JOIN pages p ON t.page_id = p.id
+    WHERE (? IS NULL OR t.tag LIKE '%' || ? || '%')
+    GROUP BY t.tag
+
+    ORDER BY ref_count DESC
+```
+
+### 7.5 Autocomplete
+
+```
+function autocomplete_pages(conn, prefix, limit=10) -> list[str]:
+    SELECT title FROM pages WHERE title LIKE ? || '%'
+    ORDER BY title LIMIT ?
+```
+
+### 7.6 Daily Notes Pagination
+
+```
+function get_daily_notes(conn, before=None, limit=10) -> list[Page]:
+    """Paginated daily notes, newest first. Filters by daily note title pattern."""
+    -- Daily notes have titles matching "Month Dth, YYYY"
+    -- Use application-side filtering since regex in SQL is limited
+    SELECT * FROM pages ORDER BY created_at DESC
+
+    -- Filter in Python using is_daily_note(title)
+    -- Apply before/limit pagination
+```
+
+---
+
+## 8. Phase 2: API Layer (`src/api/`)
+
+### 8.1 Project Structure (Phase 2+)
+
+```
+src/
+├── api/
+│   ├── __init__.py
+│   ├── app.py              # FastAPI app, CORS, lifespan
+│   ├── deps.py             # dependency injection (db connection)
+│   ├── models.py           # Pydantic request/response models
+│   ├── routes_pages.py     # page + bookmark endpoints
+│   ├── routes_blocks.py    # block CRUD endpoints
+│   └── routes_query.py     # search, browse, daily notes, recent, autocomplete
+```
+
+### 8.2 Pydantic Models
+
+```python
+# Request models
+class CreatePageRequest(BaseModel):
+    title: str
+    content: str = ""
+
+class CreateBlockRequest(BaseModel):
+    content: str = ""
+    parent_id: int | None = None
+    order: int = 0
+
+class UpdateBlockRequest(BaseModel):
+    content: str
+
+class MoveBlockRequest(BaseModel):
+    parent_id: int | None = None
+    order: int
+
+# Response models
+class BlockResponse(BaseModel):
+    id: int
+    content: str
+    indent: int
+    order: int
+    children: list["BlockResponse"] = []
+
+class PageResponse(BaseModel):
+    id: int
+    title: str
+    content: str
+    bookmarked: bool
+    blocks: list[BlockResponse]
+    metadata: dict[str, str]
+    created_at: str
+    updated_at: str
+
+class BacklinkResponse(BaseModel):
+    source_page: str
+    block_content: str
+    children: list[BlockResponse]
+
+class PageWithBacklinksResponse(BaseModel):
+    page: PageResponse
+    backlinks: list[BacklinkResponse]
+
+class SearchResultResponse(BaseModel):
+    id: int
+    title: str
+    snippet: str
+
+class BrowseItemResponse(BaseModel):
+    title: str
+    ref_count: int
+    last_ref_date: str | None
+    item_type: str  # "page" or "tag"
+
+class DailyNoteResponse(BaseModel):
+    page: PageResponse
+    is_today: bool
+```
+
+### 8.3 API Endpoints
+
+```
+# Pages
+GET    /api/pages/{title}          → PageWithBacklinksResponse
+POST   /api/pages                  → PageResponse
+DELETE /api/pages/{page_id}        → 204
+
+# Blocks (auto-save)
+POST   /api/pages/{page_id}/blocks → BlockResponse
+PUT    /api/blocks/{block_id}      → BlockResponse
+PUT    /api/blocks/{block_id}/move → BlockResponse
+DELETE /api/blocks/{block_id}      → 204
+
+# Daily Notes
+GET    /api/daily-notes?before=&limit=  → list[DailyNoteResponse]
+POST   /api/daily-notes                 → PageResponse
+
+# Search & Browse
+GET    /api/search?q=              → list[SearchResultResponse]
+GET    /api/browse?q=              → list[BrowseItemResponse]
+
+# Bookmarks & Recent
+PUT    /api/pages/{page_id}/bookmark → PageResponse
+GET    /api/bookmarks              → list[PageResponse]
+GET    /api/recent                 → list[PageResponse]
+
+# Autocomplete
+GET    /api/autocomplete?q=        → list[str]
+```
+
+### 8.4 Database Connection Lifecycle
+
+```python
+# FastAPI lifespan
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    conn = init_db(DB_PATH)
+    backup_on_startup(DB_PATH, BACKUP_DIR)
+    app.state.db = conn
+    yield
+    conn.close()
+
+# Dependency injection
+def get_db(request: Request) -> sqlite3.Connection:
+    return request.app.state.db
+```
+
+---
+
+## 9. Phase 2: Test Plan (additions)
+
+### 9.1 `tests/test_database.py` (new tests)
+
+| Test | Operation | Assertion |
+|------|-----------|-----------|
+| `test_create_block` | create single block | block in DB with correct content/order |
+| `test_create_block_shifts_siblings` | create block at order 1 with 3 existing | orders 1,2,3 become 2,3,4 |
+| `test_update_block_content` | change block text | content updated, old links gone, new links present |
+| `test_move_block_indent` | move block under new parent | parent_id and indent updated |
+| `test_move_block_reorder` | move block to different order | sibling orders adjusted |
+| `test_delete_block_cascades_children` | delete parent block | children and their links gone |
+| `test_delete_block_closes_gap` | delete block at order 1 | siblings re-ordered |
+| `test_rebuild_page_content` | modify blocks, rebuild | pages.content matches block tree |
+| `test_record_page_view` | record view | last_viewed_at updated |
+| `test_get_recent_pages` | view 3 pages | returned in most-recent-first order |
+| `test_browse_list_pages` | create pages with links | ref counts correct |
+| `test_browse_list_tags` | create pages with tags | tags appear with counts |
+| `test_browse_list_filter` | filter by query | only matching items returned |
+| `test_autocomplete_prefix` | prefix search | matching titles returned |
+| `test_get_daily_notes_paginated` | create daily notes | returned newest first, respects limit |
+
+### 9.2 `tests/test_api.py`
+
+| Test | Endpoint | Assertion |
+|------|----------|-----------|
+| `test_create_page_api` | POST /api/pages | 201, page in response |
+| `test_get_page_api` | GET /api/pages/{title} | page + backlinks returned |
+| `test_delete_page_api` | DELETE /api/pages/{id} | 204, page gone |
+| `test_create_block_api` | POST /api/pages/{id}/blocks | 201, block created |
+| `test_update_block_api` | PUT /api/blocks/{id} | content updated |
+| `test_move_block_api` | PUT /api/blocks/{id}/move | parent/order changed |
+| `test_delete_block_api` | DELETE /api/blocks/{id} | 204, block gone |
+| `test_search_api` | GET /api/search?q=python | results returned |
+| `test_browse_api` | GET /api/browse | pages + tags with counts |
+| `test_daily_notes_api` | GET /api/daily-notes | paginated daily notes |
+| `test_create_daily_note_api` | POST /api/daily-notes | today's note created |
+| `test_bookmark_toggle_api` | PUT /api/pages/{id}/bookmark | bookmark flipped |
+| `test_recent_api` | GET /api/recent | recently viewed pages |
+| `test_autocomplete_api` | GET /api/autocomplete?q=Py | matching titles |
+
+### 9.3 `tests/test_api_integration.py`
+
+| Test | Workflow | Assertion |
+|------|----------|-----------|
+| `test_create_page_then_edit_blocks` | create page → add block → edit block → verify page content rebuilt | content matches |
+| `test_block_edit_updates_backlinks` | create 2 pages → edit block to add [[link]] → verify backlink appears | backlink present |
+| `test_daily_notes_feed` | create 3 daily notes → paginate → verify order and limits | correct pagination |
+| `test_auto_save_flow` | create block → update content → move → verify all persisted | state consistent |
+
+---
+
+## 10. Phase 2: Dependencies
+
+```toml
+[project]
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn[standard]"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "httpx"]  # httpx for FastAPI TestClient
+```
+
+---
+
+## 11. Phase 2: Makefile Targets (additions)
+
+```makefile
+serve:          uvicorn src.api.app:app --reload --port 8000
+test:           pytest tests/ -v
+check:          lint + test
+```

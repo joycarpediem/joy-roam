@@ -25,7 +25,12 @@ The core value of Roam is **bidirectional linking**: writing `[[Python]]` in a d
 | F9 | Version history — every edit saves a revision snapshot | Must |
 | F10 | Handle Roam-specific markers: `{{[[TODO]]}}`, `{{[[DONE]]}}`, embeds | Should |
 | F11 | Web UI for browsing, editing, and searching | Must (Phase 3) |
-| F12 | Daily notes view | Should (Phase 3) |
+| F12 | Daily notes journal feed — infinite scroll, editable inline | Must (Phase 3) |
+| F13 | Block-level CRUD — create, edit, move, delete individual blocks with auto-save | Must (Phase 2) |
+| F14 | `[[link]]` autocomplete — suggest pages as user types `[[` | Must (Phase 3) |
+| F15 | Browse view — searchable list of all pages + hashtags with reference counts and last reference date | Must (Phase 3) |
+| F16 | Sidebar — collapsible panel with Favourites, Recent, and Browse navigation | Must (Phase 3) |
+| F17 | Slash commands — `/heading`, `/todo`, etc. in block editor | Must (Phase 3) |
 
 ### Non-Functional Requirements
 
@@ -33,7 +38,7 @@ The core value of Roam is **bidirectional linking**: writing `[[Python]]` in a d
 |---|-------------|--------|
 | N1 | **Data safety** | No data loss under any circumstance. DB backups, WAL mode, transactions, integrity checks |
 | N2 | **Local-only** | Runs entirely on the user's machine. No cloud, no external services |
-| N3 | **Lightweight** | Minimal dependencies. SQLite, not Postgres. No Docker required |
+| N3 | **Lightweight** | Minimal server-side dependencies. SQLite, not Postgres. No Docker required |
 | N4 | **Incremental** | Built phase by phase, testable at each stage |
 | N5 | **No data in git** | DB, backups, and markdown source files are all gitignored |
 
@@ -58,11 +63,16 @@ Roam markdown (mds/) ── one-time seed
   +-- pages_fts        (full-text search index)
         |
         v
-  FastAPI API ── CRUD, search, backlinks (Phase 2)
+  FastAPI API ── block CRUD, page ops, search, backlinks (Phase 2)
         |
         v
-  Frontend ── framework TBD (Phase 3)
+  React Frontend ── BlockNote editor, journal feed, search, browse (Phase 3)
+  (Vite build → static files served by FastAPI in production)
 ```
+
+### Key Design Decision: Blocks as Source of Truth
+
+In Phase 1, `pages.content` (raw markdown) was the source of truth, and blocks were derived from parsing it. Starting in Phase 2, **blocks are the source of truth** for structure and content. The frontend edits blocks directly (auto-save on each change), and `pages.content` becomes a derived/cached field rebuilt from the block tree. This keeps FTS and export working while enabling granular real-time editing.
 
 ### Key Design Decision: Block-Level Storage
 
@@ -113,9 +123,9 @@ Patterns observed in the actual export:
 
 | Phase | Scope | Deliverable |
 |-------|-------|-------------|
-| **1 (current)** | Parser + Database + Import + CLI | Import Roam export, query via Python REPL |
-| **2** | FastAPI API | REST endpoints for CRUD, search, backlinks |
-| **3** | Frontend | Web UI with editor, backlinks panel, search |
+| **1 (done)** | Parser + Database + Import + CLI | Import Roam export, query via Python REPL |
+| **2 (current)** | FastAPI API + DB evolution | Block-level CRUD, REST endpoints, auto-save support |
+| **3** | React Frontend | BlockNote editor, journal feed, search, browse, sidebar |
 | **4** | Polish | Graph view, tag browser, keyboard shortcuts |
 
 ## 6. What Is NOT In Scope
