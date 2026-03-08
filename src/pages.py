@@ -7,6 +7,7 @@ import sqlite3
 
 from src.database import (
     delete_page as db_delete_page,
+    delete_page_parsed_data,
     get_backlinks,
     get_page,
     insert_blocks,
@@ -40,9 +41,7 @@ def update_page(conn: sqlite3.Connection, page_id: int, new_content: str) -> Non
     db_update_page(conn, page_id, new_content)
 
     # Delete old blocks (cascade deletes links), tags, metadata
-    conn.execute("DELETE FROM blocks WHERE page_id = ?", (page_id,))
-    conn.execute("DELETE FROM tags WHERE page_id = ?", (page_id,))
-    conn.execute("DELETE FROM metadata WHERE page_id = ?", (page_id,))
+    delete_page_parsed_data(conn, page_id)
 
     # Re-parse and re-insert
     title = conn.execute(

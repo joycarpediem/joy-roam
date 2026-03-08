@@ -32,14 +32,6 @@ from src.database import (
 from src.parser import parse_blocks
 
 
-@pytest.fixture
-def db():
-    """In-memory SQLite database for testing."""
-    conn = init_db(":memory:")
-    yield conn
-    conn.close()
-
-
 class TestInitDb:
     def test_tables_exist(self, db):
         """All expected tables are created."""

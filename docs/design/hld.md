@@ -124,8 +124,9 @@ Patterns observed in the actual export:
 | Phase | Scope | Deliverable |
 |-------|-------|-------------|
 | **1 (done)** | Parser + Database + Import + CLI | Import Roam export, query via Python REPL |
-| **2 (current)** | FastAPI API + DB evolution | Block-level CRUD, REST endpoints, auto-save support |
-| **3** | React Frontend | BlockNote editor, journal feed, search, browse, sidebar |
+| **2 (done)** | FastAPI API + DB evolution | Block-level CRUD, REST endpoints, auto-save support |
+| **3 (done)** | React Frontend | BlockNote editor, journal feed, search, browse, sidebar, Notion-style polish |
+| **R (current)** | Refactoring | Deduplicate block tree queries, extract shared utilities, fixture consolidation |
 | **4** | Polish | Graph view, tag browser, keyboard shortcuts |
 
 ## 6. What Is NOT In Scope

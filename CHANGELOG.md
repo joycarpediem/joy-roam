@@ -2,6 +2,18 @@
 
 Track what changed, why, and any gotchas for future sessions.
 
+## 2026-03-09 — Task R-1: Extract Shared Utilities (DONE)
+- Added `get_block_tree(conn, page_id)` to database.py — public function returning full block tree with `id`, `content`, `indent`, `order`, `children`. Replaces 3 duplicate block-fetching implementations.
+- Added `delete_page_parsed_data(conn, page_id)` to database.py — encapsulates 3-table cleanup (blocks, tags, metadata). Replaces raw SQL in pages.py.
+- Updated callers: `rebuild_page_content()` uses `get_block_tree()`, routes_pages.py uses `_block_tree_to_response()` wrapper, routes_blocks.py uses `_get_block_children()` from database.py
+- Deduplicated `_page_response()` — routes_query.py now imports from routes_pages.py instead of defining its own copy
+- Consolidated test fixtures: conftest.py `db` fixture now uses `init_db(":memory:")` instead of stub, test_database.py removed duplicate fixture
+- Added Claude Code hooks: PreToolUse hook blocks src/tests/ edits unless design docs were read first
+- Added Phase 0 (design-first) to CLAUDE.md Autonomous TDD Cycle
+- 173 tests passing, lint clean
+
+---
+
 ## 2026-03-08 — Task P3-10: Styling + Polish (DONE)
 - Consolidated all inline `<style>` blocks into a single `index.css` stylesheet
 - Eliminated duplicate CSS rules (`.wiki-link`, `.backlink-tag`, etc. defined once)

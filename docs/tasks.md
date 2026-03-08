@@ -655,5 +655,32 @@
 
 ---
 
+## Refactoring: Code Quality + Maintainability
+
+### Task R-1: Extract Shared Block Tree Function
+**Status:** DONE
+**Estimate:** 1 hr
+**Scope:**
+- Add `get_block_tree(conn, page_id)` to database.py — public function returning full block tree with `id`, `content`, `indent`, `order`, `children` fields
+- Add `delete_page_parsed_data(conn, page_id)` to database.py — deletes blocks (cascades links), tags, metadata without deleting the page
+- Update all callers: `rebuild_page_content()`, `_get_page_blocks()` in routes_pages.py, `_get_block_response()` in routes_blocks.py, `update_page()` in pages.py
+- Update conftest.py `db` fixture to use `init_db(":memory:")` instead of stub
+- Update test_api.py/test_api_integration.py `client` fixture to use `init_db` instead of duplicating schema setup
+- Deduplicate `_page_response()` (defined in both routes_pages.py and routes_query.py)
+**Tests:** `tests/test_refactor.py` — 16 tests for new functions and fixture consolidation
+
+---
+
+### Task R-2: Frontend Shared Utilities (future)
+**Status:** TODO
+**Depends on:** R-1
+**Scope:**
+- Extract shared `renderInlineContent()` for `[[link]]` and `#tag` parsing (duplicated 4x across JournalFeed, ReadView, Sidebar, BrowsePage)
+- Extract shared daily note title format function (defined in 3 places: routes_query.py, database.py, parser.py)
+- Fix BlockEditor unmount: flush pending changes and clear timer on unmount
+- Sanitize search snippets in TopBar (currently uses `dangerouslySetInnerHTML`)
+
+---
+
 ## Phase 4: Polish (future)
-_Tasks to be defined when Phase 3 is complete. Candidates: graph view, tag browser, keyboard shortcuts._
+_Candidates: graph view, tag browser, keyboard shortcuts._

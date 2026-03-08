@@ -11,7 +11,9 @@ from src.api.models import (
     MoveBlockRequest,
     UpdateBlockRequest,
 )
+from src.api.routes_pages import _block_tree_to_response
 from src.database import (
+    _get_block_children,
     create_block,
     delete_block,
     move_block,
@@ -30,18 +32,14 @@ def _get_block_response(conn: sqlite3.Connection, block_id: int) -> BlockRespons
     if row is None:
         raise HTTPException(status_code=404, detail="Block not found")
 
-    children = conn.execute(
-        'SELECT id, content, indent, "order" FROM blocks '
-        'WHERE parent_id = ? ORDER BY "order"',
-        (block_id,),
-    ).fetchall()
+    children = _get_block_children(conn, block_id)
 
     return BlockResponse(
         id=row["id"],
         content=row["content"],
         indent=row["indent"],
         order=row["order"],
-        children=[_get_block_response(conn, c["id"]) for c in children],
+        children=_block_tree_to_response(children),
     )
 
 

@@ -12,6 +12,7 @@ from src.api.models import (
     PageResponse,
     SearchResultResponse,
 )
+from src.api.routes_pages import _page_response
 from src.database import (
     autocomplete_pages,
     get_browse_list,
@@ -21,18 +22,8 @@ from src.database import (
     insert_page,
     search,
 )
+
 router = APIRouter(prefix="/api")
-
-
-def _page_response(row: sqlite3.Row) -> PageResponse:
-    return PageResponse(
-        id=row["id"],
-        title=row["title"],
-        content=row["content"],
-        bookmarked=bool(row["bookmarked"]),
-        created_at=str(row["created_at"]),
-        updated_at=str(row["updated_at"]),
-    )
 
 
 def _today_title() -> str:

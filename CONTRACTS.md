@@ -30,6 +30,9 @@ When adding a new contract, include the reason it exists.
 - `move_block()` MUST update sibling orders at both the old and new positions. Reason: gaps or collisions in order values break block tree rendering.
 - `delete_block()` cascades to children via ON DELETE CASCADE (same as `delete_page`). MUST close the sibling order gap after deletion.
 
+- `get_block_tree(conn, page_id)` is the single source of truth for fetching a page's block tree. Returns list of dicts with `id`, `content`, `indent`, `order`, `children`. API routes and `rebuild_page_content()` MUST use this function — no duplicate block-fetching SQL in route files. Reason: block tree query was duplicated 3x (database.py, routes_pages.py, routes_blocks.py), causing inconsistent field sets and maintenance burden.
+- `delete_page_parsed_data(conn, page_id)` is the only way to clear a page's parsed data (blocks, tags, metadata) without deleting the page itself. `pages.py` MUST use this instead of raw SQL DELETEs. Reason: encapsulates the 3-table cleanup and ensures CASCADE handles link deletion.
+
 ## Page Service (`src/pages.py`)
 - `pages.py` is the ONLY module that combines parser + database.
 - `scripts/import_roam.py` calls `pages.py` functions, never `database.py` directly for page operations.

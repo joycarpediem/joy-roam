@@ -1,13 +1,14 @@
 import pytest
 
+from src.database import init_db
+
 
 @pytest.fixture
 def db():
-    """In-memory SQLite database for testing.
-
-    Stub — will call init_db(":memory:") once database module exists.
-    """
-    pass
+    """In-memory SQLite database for testing."""
+    conn = init_db(":memory:")
+    yield conn
+    conn.close()
 
 
 @pytest.fixture

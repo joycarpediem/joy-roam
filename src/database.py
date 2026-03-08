@@ -178,6 +178,17 @@ def get_bookmarked_pages(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def delete_page_parsed_data(conn: sqlite3.Connection, page_id: int) -> None:
+    """Delete all parsed data for a page: blocks (cascades links), tags, metadata.
+
+    Does NOT delete the page itself.
+    """
+    conn.execute("DELETE FROM blocks WHERE page_id = ?", (page_id,))
+    conn.execute("DELETE FROM tags WHERE page_id = ?", (page_id,))
+    conn.execute("DELETE FROM metadata WHERE page_id = ?", (page_id,))
+    conn.commit()
+
+
 # --- Block operations ---
 
 
@@ -216,15 +227,17 @@ def insert_blocks(
 def _get_block_children(conn: sqlite3.Connection, block_id: int) -> list[dict]:
     """Recursively fetch all children of a block."""
     children = conn.execute(
-        'SELECT id, content, indent FROM blocks WHERE parent_id = ? ORDER BY "order"',
+        'SELECT id, content, indent, "order" FROM blocks WHERE parent_id = ? ORDER BY "order"',
         (block_id,),
     ).fetchall()
     result = []
     for child in children:
         result.append(
             {
+                "id": child["id"],
                 "content": child["content"],
                 "indent": child["indent"],
+                "order": child["order"],
                 "children": _get_block_children(conn, child["id"]),
             }
         )
@@ -502,7 +515,7 @@ def delete_block(conn: sqlite3.Connection, block_id: int) -> None:
 
 def rebuild_page_content(conn: sqlite3.Connection, page_id: int) -> None:
     """Reconstruct pages.content from the block tree. Updates FTS via trigger."""
-    blocks = _get_blocks_tree(conn, page_id)
+    blocks = get_block_tree(conn, page_id)
     content = _render_blocks_to_markdown(blocks)
     conn.execute(
         "UPDATE pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
@@ -511,10 +524,14 @@ def rebuild_page_content(conn: sqlite3.Connection, page_id: int) -> None:
     conn.commit()
 
 
-def _get_blocks_tree(conn: sqlite3.Connection, page_id: int) -> list[dict]:
-    """Fetch the full block tree for a page, ordered."""
+def get_block_tree(conn: sqlite3.Connection, page_id: int) -> list[dict]:
+    """Fetch the full block tree for a page, ordered.
+
+    Each node has: id, content, indent, order, children.
+    Used by rebuild_page_content and API routes.
+    """
     roots = conn.execute(
-        'SELECT id, content, indent FROM blocks '
+        'SELECT id, content, indent, "order" FROM blocks '
         'WHERE page_id = ? AND parent_id IS NULL ORDER BY "order"',
         (page_id,),
     ).fetchall()
@@ -522,8 +539,10 @@ def _get_blocks_tree(conn: sqlite3.Connection, page_id: int) -> list[dict]:
     for root in roots:
         result.append(
             {
+                "id": root["id"],
                 "content": root["content"],
                 "indent": root["indent"],
+                "order": root["order"],
                 "children": _get_block_children(conn, root["id"]),
             }
         )

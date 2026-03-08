@@ -37,11 +37,14 @@ def _create_test_app(conn: sqlite3.Connection) -> FastAPI:
 
 @pytest.fixture
 def client():
-    """Test client with in-memory database."""
+    """Test client with in-memory database.
+
+    Cannot use init_db() directly because :memory: DBs are tied to their
+    connection, and FastAPI test client needs check_same_thread=False.
+    """
     conn = sqlite3.connect(":memory:", check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA integrity_check")
     conn.executescript(_SCHEMA)
     conn.executescript(_FTS_SCHEMA)
     conn.executescript(_FTS_TRIGGERS)

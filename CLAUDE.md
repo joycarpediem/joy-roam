@@ -83,7 +83,8 @@ tests/
 ├── test_pages.py
 ├── test_import.py
 ├── test_api.py         — API endpoint tests (Phase 2)
-└── test_api_integration.py — API workflow tests (Phase 2)
+├── test_api_integration.py — API workflow tests (Phase 2)
+└── test_refactor.py    — Refactoring tests (shared utilities, fixture consolidation)
 ```
 
 ## Development Workflow
@@ -101,6 +102,14 @@ tests/
 
 When working on a task from docs/tasks.md, run this cycle WITHOUT asking for permission at each step:
 
+**Phase 0 — Design first (BEFORE any code):**
+0a. Add the task to `docs/tasks.md` with scope and test plan (if not already there)
+0b. Update `docs/design/lld.md` with new functions, signatures, pseudo code
+0c. Update `CONTRACTS.md` with any new invariants
+0d. Update `docs/design/hld.md` if architecture or phasing changes
+0e. Update `CLAUDE.md` if new stable interfaces, decisions, or project structure changes
+
+**Phase 1 — TDD cycle (only after Phase 0 is complete):**
 1. Read the task scope and relevant tests/contracts
 2. Write tests for the current task (RED)
 3. Run `make test` — confirm tests fail for the right reason
@@ -111,6 +120,11 @@ When working on a task from docs/tasks.md, run this cycle WITHOUT asking for per
 8. Run `make check` (lint + all tests including integration)
 9. If lint fails, fix and re-run
 10. Update docs/tasks.md status and CHANGELOG.md
+
+## Environment
+
+- Always use `make test`, `make lint`, `make check` — never invoke pytest or ruff directly
+- The project uses conda/system Python; do not hunt for venv paths
 
 **STOP and ask the user if:**
 - You've hit 10 failed iterations on the same test
@@ -186,6 +200,8 @@ These are frozen once implemented. Changing them requires updating every caller 
 - `create_block(conn, page_id, content, parent_id, order) -> int` (Phase 2)
 - `update_block_content(conn, block_id, content) -> None` (Phase 2)
 - `rebuild_page_content(conn, page_id) -> None` (Phase 2)
+- `get_block_tree(conn, page_id) -> list[dict]` (Refactoring)
+- `delete_page_parsed_data(conn, page_id) -> None` (Refactoring)
 
 ## Roam Markdown Patterns (for parser)
 
@@ -200,8 +216,9 @@ These are frozen once implemented. Changing them requires updating every caller 
 ## Phasing
 
 - **Phase 1 (done):** Parser + Database + Import + CLI
-- **Phase 2 (current):** FastAPI API + DB evolution (block-level CRUD, REST endpoints, auto-save)
-- **Phase 3:** React Frontend (BlockNote editor, journal feed, search, browse, sidebar)
+- **Phase 2 (done):** FastAPI API + DB evolution (block-level CRUD, REST endpoints, auto-save)
+- **Phase 3 (done):** React Frontend (BlockNote editor, journal feed, search, browse, sidebar, Notion-style polish)
+- **Refactoring (current):** Deduplicate block tree queries, extract shared utilities, fixture consolidation
 - **Phase 4:** Polish (graph view, tag browser, keyboard shortcuts)
 
 ## Safety Rules

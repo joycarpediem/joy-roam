@@ -16,6 +16,7 @@ from src.api.models import (
 from src.database import (
     delete_page,
     get_backlinks,
+    get_block_tree,
     get_bookmarked_pages,
     get_metadata,
     get_page,
@@ -40,56 +41,17 @@ def _page_response(row: sqlite3.Row) -> PageResponse:
     )
 
 
-def _block_children_response(children: list[dict]) -> list[BlockResponse]:
-    """Convert block children dicts to BlockResponse list."""
-    result = []
-    for child in children:
-        result.append(
-            BlockResponse(
-                id=child.get("id", 0),
-                content=child["content"],
-                indent=child["indent"],
-                order=child.get("order", 0),
-                children=_block_children_response(child.get("children", [])),
-            )
-        )
-    return result
-
-
-def _get_page_blocks(conn: sqlite3.Connection, page_id: int) -> list[BlockResponse]:
-    """Get all blocks for a page as BlockResponse tree."""
-    roots = conn.execute(
-        'SELECT id, content, indent, "order" FROM blocks '
-        'WHERE page_id = ? AND parent_id IS NULL ORDER BY "order"',
-        (page_id,),
-    ).fetchall()
-
-    def _build_tree(parent_id: int) -> list[BlockResponse]:
-        children = conn.execute(
-            'SELECT id, content, indent, "order" FROM blocks '
-            'WHERE parent_id = ? ORDER BY "order"',
-            (parent_id,),
-        ).fetchall()
-        return [
-            BlockResponse(
-                id=c["id"],
-                content=c["content"],
-                indent=c["indent"],
-                order=c["order"],
-                children=_build_tree(c["id"]),
-            )
-            for c in children
-        ]
-
+def _block_tree_to_response(nodes: list[dict]) -> list[BlockResponse]:
+    """Convert get_block_tree() dicts to BlockResponse list."""
     return [
         BlockResponse(
-            id=r["id"],
-            content=r["content"],
-            indent=r["indent"],
-            order=r["order"],
-            children=_build_tree(r["id"]),
+            id=node["id"],
+            content=node["content"],
+            indent=node["indent"],
+            order=node["order"],
+            children=_block_tree_to_response(node.get("children", [])),
         )
-        for r in roots
+        for node in nodes
     ]
 
 
@@ -118,7 +80,8 @@ def get_page_endpoint(
 
     record_page_view(conn, page["id"])
 
-    blocks = _get_page_blocks(conn, page["id"])
+    block_tree = get_block_tree(conn, page["id"])
+    blocks = _block_tree_to_response(block_tree)
     metadata = get_metadata(conn, page["id"])
     backlinks_raw = get_backlinks(conn, title)
 
@@ -126,7 +89,7 @@ def get_page_endpoint(
         BacklinkResponse(
             source_page=bl["source_page_title"],
             block_content=bl["block_content"],
-            children=_block_children_response(bl.get("children", [])),
+            children=_block_tree_to_response(bl.get("children", [])),
         )
         for bl in backlinks_raw
     ]

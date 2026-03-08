@@ -395,6 +395,31 @@ function get_block_subtree(conn, block_id) -> list[Block]:
 ]
 ```
 
+#### Block Tree Retrieval
+
+```
+function get_block_tree(conn, page_id) -> list[dict]:
+    """Fetch the full block tree for a page, ordered.
+    Each node has: id, content, indent, order, children.
+    Used by rebuild_page_content and API routes."""
+    SELECT id, content, indent, "order" FROM blocks
+        WHERE page_id = ? AND parent_id IS NULL ORDER BY "order"
+    for each root:
+        root.children = get_block_children(conn, root.id)  -- recursive
+    return roots
+```
+
+#### Delete Parsed Data
+
+```
+function delete_page_parsed_data(conn, page_id):
+    """Delete blocks (cascades links), tags, metadata for a page.
+    Does NOT delete the page itself. Used by pages.py update_page."""
+    DELETE FROM blocks WHERE page_id = ?   -- CASCADE deletes links
+    DELETE FROM tags WHERE page_id = ?
+    DELETE FROM metadata WHERE page_id = ?
+```
+
 #### Full-Text Search
 
 ```
@@ -437,9 +462,7 @@ function create_page(conn, title, content):
 function update_page(conn, page_id, new_content):
     BEGIN TRANSACTION
     update_page_with_revision(conn, page_id, new_content)
-    delete_blocks_for_page(conn, page_id)   -- cascade deletes links too
-    delete_tags_for_page(conn, page_id)
-    delete_metadata_for_page(conn, page_id)
+    delete_page_parsed_data(conn, page_id)  -- blocks (CASCADE links), tags, metadata
     parsed = parse_page(get_page_title(conn, page_id), new_content)
     insert_blocks(conn, page_id, parsed.blocks)
     insert_tags(conn, page_id, parsed.tags)
@@ -724,7 +747,7 @@ function delete_block(conn, block_id):
 ```
 function rebuild_page_content(conn, page_id):
     """Reconstruct pages.content from the block tree. Updates FTS via trigger."""
-    blocks = get_blocks_tree(conn, page_id)  -- fetch full tree ordered
+    blocks = get_block_tree(conn, page_id)  -- fetch full tree ordered (public function)
     content = render_blocks_to_markdown(blocks)  -- "- text\n    - child\n..."
     UPDATE pages SET content = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?
     -- FTS trigger fires automatically
