@@ -2,6 +2,100 @@
 
 Track what changed, why, and any gotchas for future sessions.
 
+## 2026-03-08 — Task P3-10: Styling + Polish (DONE)
+- Consolidated all inline `<style>` blocks into a single `index.css` stylesheet
+- Eliminated duplicate CSS rules (`.wiki-link`, `.backlink-tag`, etc. defined once)
+- Added CSS custom properties: `--transition-fast`, `--transition-normal`, `--radius-sm`, `--danger`, `--shadow-lg`
+- Sidebar animates open/close with CSS transitions (slide + fade) instead of instant unmount
+- Loading states pulse with subtle animation
+- Tightened typography: smaller topbar (48px), consistent 26px page titles, tighter letter-spacing
+- Responsive: sidebar auto-collapses on screens < 768px
+- Backlink cards gain hover shadow
+- All transitions use CSS variables for consistency
+- Phase 3 complete
+
+---
+
+## 2026-03-08 — Tasks P3-1 to P3-9: React Frontend (DONE)
+- **P3-1:** Vite + React + TypeScript scaffold, CSS design tokens, Vite proxy to backend
+- **P3-2:** App shell with TopBar (search bar), collapsible Sidebar (nav, favourites, recent), react-router-dom routing
+- **P3-3:** BlockNote editor integration with auto-save — converts API blocks to BlockNote format, debounced onChange (500ms), creates/updates blocks via API
+- **P3-4:** PageView with metadata, BlockEditor, backlinks panel (clickable `[[links]]` and `#tags`), bookmark toggle
+- **P3-5:** JournalFeed with infinite scroll (IntersectionObserver), "New daily note" button, DailyNoteCard previews
+- **P3-6:** Sidebar sections — Journal/Browse nav, Favourites (bookmarks), Recent pages, auto-refresh on route change
+- **P3-7:** TopBar search with debounced query, dropdown results, keyboard navigation (up/down/enter/escape)
+- **P3-8:** BrowsePage — searchable list of pages + tags with ref counts and last ref date
+- **P3-9:** `[[link]]` autocomplete overlay — listens for `[[` in contenteditable, fetches suggestions, keyboard nav, inserts `[[title]]` on selection; `#tag` click navigation
+- Frontend builds clean (`make frontend-build`), all 157 backend tests passing
+- P3-10 (Styling + Polish) deferred until UI design iteration
+
+---
+
+## 2026-03-08 — Task P2-12: Consistency Audit (DONE)
+- 18 contracts checked against implementation
+- 15 contracts PASS, 3 flagged and resolved:
+  1. Multi-step writes in pages.py (pre-existing Phase 1 issue, not introduced in Phase 2 — noted for future fix)
+  2. DELETE endpoints return 204 No Content — clarified contract to exclude DELETE (no resource to return)
+  3. Shared DB connection — documented as accepted trade-off for single-user local app with WAL mode
+- All stable interface signatures verified: `create_block`, `update_block_content`, `rebuild_page_content`, `parse_page`, `init_db`, `get_backlinks`, `search`
+- All Phase 2 block CRUD contracts hold: rebuild_page_content called after every mutation, links re-extracted, sibling orders maintained
+- API routes never import parser.py directly — confirmed
+- Updated CONTRACTS.md with clarified API contracts
+- Phase 2 backend complete
+
+---
+
+## 2026-03-08 — Task P2-11: API Integration Tests (DONE)
+- 5 multi-step workflow tests: create+edit blocks, backlink updates, daily notes pagination, auto-save flow, browse reflects block edits
+- 157 tests passing, lint clean
+
+---
+
+## 2026-03-08 — Tasks P2-7 to P2-10: FastAPI App + All API Endpoints (DONE)
+- **P2-7:** FastAPI app with CORS, lifespan (init_db + backup), health check endpoint
+- **P2-8:** Page CRUD endpoints: create, get (with blocks + backlinks), delete, bookmark toggle, list bookmarks
+- **P2-9:** Block mutation endpoints: create, update content, move (reparent/reorder), delete
+- **P2-10:** Query endpoints: daily notes (paginated), create daily note, search, browse, recent, autocomplete
+- Pydantic models for all request/response types
+- Dependency injection via `get_db()` from app state
+- Test fixture creates isolated test app (no lifespan) with `check_same_thread=False` for cross-thread safety
+- 17 new API tests covering all endpoints
+- 152 tests passing, lint clean
+
+---
+
+## 2026-03-08 — Tasks P2-4, P2-5, P2-6: Recent Pages, Browse, Autocomplete, Daily Notes (DONE)
+- **P2-4:** Added `last_viewed_at` column to pages schema, `record_page_view()`, `get_recent_pages()`, migration for existing DBs
+- **P2-5:** Implemented `get_browse_list()` — pages + tags with reference counts and last ref date, optional text filter
+- **P2-6:** Implemented `autocomplete_pages()` (prefix match with limit), `get_daily_notes()` (paginated, sorted by date, before cursor)
+- Daily notes sorted by parsed date (not created_at) for correct chronological order
+- 14 new tests: 4 recent pages, 4 browse query, 3 autocomplete, 3 daily notes
+- 133 tests passing, lint clean
+
+---
+
+## 2026-03-08 — Task P2-3: Database — Block-Level CRUD (DONE)
+- Implemented `create_block`, `update_block_content`, `move_block`, `delete_block`, `rebuild_page_content`
+- `create_block` shifts sibling orders, extracts links via `extract_references`, rebuilds page content
+- `update_block_content` re-extracts links (delete old, insert new), rebuilds page content
+- `move_block` closes gap at old position, opens gap at new position, updates indent recursively
+- `delete_block` cascades to children via CASCADE, closes sibling order gap
+- `rebuild_page_content` renders block tree to markdown, updates `pages.content` (FTS syncs via trigger)
+- 11 new tests: create/shift/links/parent, update content, move indent/reorder, delete cascade/gap, rebuild content/FTS
+- 119 tests passing, lint clean
+
+---
+
+## 2026-03-08 — Task P2-2: Dependencies + Project Structure (DONE)
+- Added `fastapi`, `uvicorn[standard]` to pyproject.toml dependencies
+- Added `httpx` to dev dependencies
+- Created `src/api/` package: `__init__.py`, `app.py`, `deps.py`, `models.py`, `routes_pages.py`, `routes_blocks.py`, `routes_query.py`
+- Added `serve` target to Makefile (`uvicorn src.api.app:app --reload --port 8000`)
+- Updated `.gitignore`: added `node_modules/`, `frontend/dist/`
+- 108 tests still passing, lint clean
+
+---
+
 ## 2026-03-08 — Phase 2 + Phase 3 Planning Complete
 - UI spec finalized: journal feed (infinite scroll, editable daily notes), page view (BlockNote editor + backlinks), sidebar (favourites, recent, browse), search, browse page
 - Architecture decision: blocks become source of truth, pages.content is derived/cached, block-level API for auto-save

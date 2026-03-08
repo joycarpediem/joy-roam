@@ -5,19 +5,28 @@ import sqlite3
 import pytest
 
 from src.database import (
+    autocomplete_pages,
+    create_block,
+    delete_block,
     delete_page,
     get_backlinks,
     get_bookmarked_pages,
+    get_browse_list,
+    get_daily_notes,
     get_metadata,
     get_page,
     get_pages_by_tag,
+    get_recent_pages,
     init_db,
     insert_blocks,
     insert_metadata,
     insert_page,
     insert_tags,
+    move_block,
+    record_page_view,
     search,
     toggle_bookmark,
+    update_block_content,
     update_page,
 )
 from src.parser import parse_blocks
@@ -356,3 +365,375 @@ class TestSearch:
         update_page(db, page_id, "new searchable stuff")
         assert len(search(db, "searchable")) == 1
         assert len(search(db, "old")) == 0
+
+
+class TestBlockCrud:
+    """Phase 2: block-level CRUD operations."""
+
+    def test_create_block(self, db):
+        """Single block created with correct content and order."""
+        page_id = insert_page(db, "Python", "")
+        block_id = create_block(db, page_id, "First block", parent_id=None, order=0)
+        assert block_id > 0
+
+        row = db.execute(
+            'SELECT content, "order", indent, parent_id FROM blocks WHERE id = ?',
+            (block_id,),
+        ).fetchone()
+        assert row["content"] == "First block"
+        assert row["order"] == 0
+        assert row["indent"] == 0
+        assert row["parent_id"] is None
+
+    def test_create_block_shifts_siblings(self, db):
+        """Inserting at order 1 shifts existing siblings at order >= 1."""
+        page_id = insert_page(db, "Python", "")
+        id0 = create_block(db, page_id, "Block 0", parent_id=None, order=0)
+        id1 = create_block(db, page_id, "Block 1", parent_id=None, order=1)
+        id2 = create_block(db, page_id, "Block 2", parent_id=None, order=2)
+
+        # Insert new block at order 1 — should shift blocks 1 and 2
+        new_id = create_block(db, page_id, "Inserted", parent_id=None, order=1)
+
+        rows = db.execute(
+            'SELECT id, "order" FROM blocks WHERE page_id = ? AND parent_id IS NULL '
+            'ORDER BY "order"',
+            (page_id,),
+        ).fetchall()
+        order_map = {r["id"]: r["order"] for r in rows}
+        assert order_map[id0] == 0
+        assert order_map[new_id] == 1
+        assert order_map[id1] == 2
+        assert order_map[id2] == 3
+
+    def test_create_block_extracts_links(self, db):
+        """Block creation extracts links from content."""
+        page_id = insert_page(db, "Daily", "")
+        block_id = create_block(
+            db, page_id, "Learned about [[Python]] and #books", parent_id=None, order=0
+        )
+
+        links = db.execute(
+            "SELECT target_title FROM links WHERE source_block_id = ? ORDER BY target_title",
+            (block_id,),
+        ).fetchall()
+        targets = [row["target_title"] for row in links]
+        assert "Python" in targets
+        assert "books" in targets
+
+    def test_create_block_with_parent(self, db):
+        """Child block has correct parent_id and indent."""
+        page_id = insert_page(db, "Python", "")
+        parent_id = create_block(db, page_id, "Parent", parent_id=None, order=0)
+        child_id = create_block(db, page_id, "Child", parent_id=parent_id, order=0)
+
+        row = db.execute(
+            'SELECT parent_id, indent FROM blocks WHERE id = ?', (child_id,)
+        ).fetchone()
+        assert row["parent_id"] == parent_id
+        assert row["indent"] == 1
+
+    def test_update_block_content(self, db):
+        """Content updated, old links removed, new links inserted."""
+        page_id = insert_page(db, "Daily", "")
+        block_id = create_block(
+            db, page_id, "About [[Python]]", parent_id=None, order=0
+        )
+
+        # Verify initial link
+        links = db.execute(
+            "SELECT target_title FROM links WHERE source_block_id = ?", (block_id,)
+        ).fetchall()
+        assert len(links) == 1
+        assert links[0]["target_title"] == "Python"
+
+        # Update content — remove Python link, add SQLite link
+        update_block_content(db, block_id, "About [[SQLite]] now")
+
+        row = db.execute(
+            "SELECT content FROM blocks WHERE id = ?", (block_id,)
+        ).fetchone()
+        assert row["content"] == "About [[SQLite]] now"
+
+        links = db.execute(
+            "SELECT target_title FROM links WHERE source_block_id = ?", (block_id,)
+        ).fetchall()
+        assert len(links) == 1
+        assert links[0]["target_title"] == "SQLite"
+
+    def test_move_block_indent(self, db):
+        """Block moved under new parent, indent updated."""
+        page_id = insert_page(db, "Python", "")
+        b1 = create_block(db, page_id, "Block 1", parent_id=None, order=0)
+        b2 = create_block(db, page_id, "Block 2", parent_id=None, order=1)
+
+        # Move b2 under b1 at order 0
+        move_block(db, b2, new_parent_id=b1, new_order=0)
+
+        row = db.execute(
+            'SELECT parent_id, indent, "order" FROM blocks WHERE id = ?', (b2,)
+        ).fetchone()
+        assert row["parent_id"] == b1
+        assert row["indent"] == 1
+        assert row["order"] == 0
+
+    def test_move_block_reorder(self, db):
+        """Block moved to different order, sibling orders adjusted."""
+        page_id = insert_page(db, "Python", "")
+        b0 = create_block(db, page_id, "Block 0", parent_id=None, order=0)
+        b1 = create_block(db, page_id, "Block 1", parent_id=None, order=1)
+        b2 = create_block(db, page_id, "Block 2", parent_id=None, order=2)
+
+        # Move b2 to order 0 (same parent: None)
+        move_block(db, b2, new_parent_id=None, new_order=0)
+
+        rows = db.execute(
+            'SELECT id, "order" FROM blocks WHERE page_id = ? AND parent_id IS NULL '
+            'ORDER BY "order"',
+            (page_id,),
+        ).fetchall()
+        order_map = {r["id"]: r["order"] for r in rows}
+        assert order_map[b2] == 0
+        assert order_map[b0] == 1
+        assert order_map[b1] == 2
+
+    def test_delete_block_cascades_children(self, db):
+        """Deleting parent removes children and their links."""
+        page_id = insert_page(db, "Python", "")
+        parent_id = create_block(db, page_id, "Parent", parent_id=None, order=0)
+        create_block(
+            db, page_id, "Child with [[Link]]", parent_id=parent_id, order=0
+        )
+
+        delete_block(db, parent_id)
+
+        # Both blocks gone
+        blocks = db.execute(
+            "SELECT id FROM blocks WHERE page_id = ?", (page_id,)
+        ).fetchall()
+        assert len(blocks) == 0
+
+        # Links gone too
+        links = db.execute("SELECT id FROM links").fetchall()
+        assert len(links) == 0
+
+    def test_delete_block_closes_gap(self, db):
+        """Sibling orders re-packed after deletion."""
+        page_id = insert_page(db, "Python", "")
+        b0 = create_block(db, page_id, "Block 0", parent_id=None, order=0)
+        b1 = create_block(db, page_id, "Block 1", parent_id=None, order=1)
+        b2 = create_block(db, page_id, "Block 2", parent_id=None, order=2)
+
+        delete_block(db, b1)
+
+        rows = db.execute(
+            'SELECT id, "order" FROM blocks WHERE page_id = ? AND parent_id IS NULL '
+            'ORDER BY "order"',
+            (page_id,),
+        ).fetchall()
+        order_map = {r["id"]: r["order"] for r in rows}
+        assert order_map[b0] == 0
+        assert order_map[b2] == 1
+
+    def test_rebuild_page_content(self, db):
+        """pages.content reconstructed from block tree."""
+        page_id = insert_page(db, "Python", "")
+        parent_id = create_block(db, page_id, "Parent block", parent_id=None, order=0)
+        create_block(db, page_id, "Child block", parent_id=parent_id, order=0)
+        create_block(db, page_id, "Second top", parent_id=None, order=1)
+
+        page = get_page(db, "Python")
+        content = page["content"]
+        assert "- Parent block" in content
+        assert "    - Child block" in content
+        assert "- Second top" in content
+
+    def test_rebuild_page_content_updates_fts(self, db):
+        """FTS searchable after rebuild."""
+        page_id = insert_page(db, "Python", "")
+        create_block(db, page_id, "quantum computing rocks", parent_id=None, order=0)
+
+        results = search(db, "quantum")
+        assert len(results) == 1
+        assert results[0]["title"] == "Python"
+
+
+class TestRecentPages:
+    """P2-4: last_viewed_at, record_page_view, get_recent_pages."""
+
+    def test_last_viewed_at_column_exists(self, db):
+        """Schema has the last_viewed_at column."""
+        insert_page(db, "Python", "content")
+        page = get_page(db, "Python")
+        assert page["last_viewed_at"] is None
+
+    def test_record_page_view(self, db):
+        """last_viewed_at is updated after recording a view."""
+        page_id = insert_page(db, "Python", "content")
+        record_page_view(db, page_id)
+        page = get_page(db, "Python")
+        assert page["last_viewed_at"] is not None
+
+    def test_get_recent_pages(self, db):
+        """Returns pages in most-recent-viewed-first order."""
+        p1 = insert_page(db, "Python", "content")
+        p2 = insert_page(db, "SQLite", "content")
+        p3 = insert_page(db, "Rust", "content")
+
+        # Use explicit timestamps to ensure ordering
+        db.execute(
+            "UPDATE pages SET last_viewed_at = '2024-01-01 10:00:00' WHERE id = ?",
+            (p1,),
+        )
+        db.execute(
+            "UPDATE pages SET last_viewed_at = '2024-01-01 11:00:00' WHERE id = ?",
+            (p3,),
+        )
+        db.execute(
+            "UPDATE pages SET last_viewed_at = '2024-01-01 12:00:00' WHERE id = ?",
+            (p2,),
+        )
+        db.commit()
+
+        recent = get_recent_pages(db, limit=10)
+        titles = [r["title"] for r in recent]
+        assert titles == ["SQLite", "Rust", "Python"]
+
+    def test_get_recent_pages_excludes_unviewed(self, db):
+        """Pages with NULL last_viewed_at are excluded."""
+        p1 = insert_page(db, "Python", "content")
+        insert_page(db, "SQLite", "content")  # never viewed
+
+        record_page_view(db, p1)
+
+        recent = get_recent_pages(db, limit=10)
+        assert len(recent) == 1
+        assert recent[0]["title"] == "Python"
+
+
+class TestBrowseQuery:
+    """P2-5: get_browse_list — pages + tags with reference counts."""
+
+    def test_browse_list_pages_with_counts(self, db):
+        """Pages returned with correct backlink counts."""
+        p1 = insert_page(db, "Python", "- About Python")
+        blocks1 = parse_blocks(["- About [[Python]]"])
+        insert_blocks(db, p1, blocks1)
+
+        p2 = insert_page(db, "Daily", "- More [[Python]]")
+        blocks2 = parse_blocks(["- More [[Python]]"])
+        insert_blocks(db, p2, blocks2)
+
+        # Python page itself exists
+        insert_page(db, "Target", "")
+
+        browse = get_browse_list(db)
+        # Find Python in results
+        python_items = [b for b in browse if b["title"] == "Python"]
+        assert len(python_items) >= 1
+        python_item = python_items[0]
+        assert python_item["ref_count"] == 2  # 2 blocks link to Python
+
+    def test_browse_list_tags_with_counts(self, db):
+        """Tags returned with correct page counts."""
+        p1 = insert_page(db, "Page1", "content")
+        p2 = insert_page(db, "Page2", "content")
+        insert_tags(db, p1, ["books"])
+        insert_tags(db, p2, ["books"])
+
+        browse = get_browse_list(db)
+        tag_items = [b for b in browse if b["item_type"] == "tag" and b["title"] == "books"]
+        assert len(tag_items) == 1
+        assert tag_items[0]["ref_count"] == 2
+
+    def test_browse_list_filter(self, db):
+        """Text filter narrows results."""
+        insert_page(db, "Python", "content")
+        insert_page(db, "SQLite", "content")
+
+        browse = get_browse_list(db, query="Pyth")
+        titles = [b["title"] for b in browse]
+        assert "Python" in titles
+        assert "SQLite" not in titles
+
+    def test_browse_list_combined(self, db):
+        """Pages and tags in one result set."""
+        p1 = insert_page(db, "Python", "content")
+        insert_tags(db, p1, ["programming"])
+
+        browse = get_browse_list(db)
+        types = {b["item_type"] for b in browse}
+        assert "page" in types
+        assert "tag" in types
+
+
+class TestAutocomplete:
+    """P2-6: autocomplete_pages."""
+
+    def test_autocomplete_prefix_match(self, db):
+        """Returns matching titles."""
+        insert_page(db, "Python", "content")
+        insert_page(db, "PyTorch", "content")
+        insert_page(db, "SQLite", "content")
+
+        results = autocomplete_pages(db, "Py")
+        assert "Python" in results
+        assert "PyTorch" in results
+        assert "SQLite" not in results
+
+    def test_autocomplete_no_match(self, db):
+        """Returns empty list for no matches."""
+        insert_page(db, "Python", "content")
+        assert autocomplete_pages(db, "Xyz") == []
+
+    def test_autocomplete_limit(self, db):
+        """Respects limit parameter."""
+        for i in range(20):
+            insert_page(db, f"Page{i:02d}", "content")
+        results = autocomplete_pages(db, "Page", limit=5)
+        assert len(results) == 5
+
+
+class TestDailyNotes:
+    """P2-6: get_daily_notes — paginated daily notes."""
+
+    def test_get_daily_notes_order(self, db):
+        """Newest daily notes first."""
+        insert_page(db, "November 1st, 2021", "- Day 1")
+        insert_page(db, "November 3rd, 2021", "- Day 3")
+        insert_page(db, "November 2nd, 2021", "- Day 2")
+
+        notes = get_daily_notes(db, limit=10)
+        titles = [n["title"] for n in notes]
+        # Should be sorted by date descending
+        assert titles[0] == "November 3rd, 2021"
+        assert titles[-1] == "November 1st, 2021"
+
+    def test_get_daily_notes_pagination(self, db):
+        """before parameter filters correctly."""
+        insert_page(db, "November 1st, 2021", "- Day 1")
+        insert_page(db, "November 2nd, 2021", "- Day 2")
+        insert_page(db, "November 3rd, 2021", "- Day 3")
+
+        # Get first page
+        notes = get_daily_notes(db, limit=2)
+        assert len(notes) == 2
+
+        # Get next page using last title as cursor
+        last_title = notes[-1]["title"]
+        more = get_daily_notes(db, before=last_title, limit=2)
+        assert len(more) >= 1
+        # Should not overlap
+        first_titles = {n["title"] for n in notes}
+        for note in more:
+            assert note["title"] not in first_titles
+
+    def test_get_daily_notes_excludes_non_daily(self, db):
+        """Topic pages not included."""
+        insert_page(db, "Python", "- Notes")
+        insert_page(db, "November 1st, 2021", "- Day 1")
+
+        notes = get_daily_notes(db, limit=10)
+        titles = [n["title"] for n in notes]
+        assert "Python" not in titles
+        assert "November 1st, 2021" in titles

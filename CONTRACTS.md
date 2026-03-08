@@ -39,8 +39,8 @@ When adding a new contract, include the reason it exists.
 
 ## API (`src/api/`)
 - API routes NEVER import `parser.py` directly. Block content parsing (link extraction) is handled by `database.py` block CRUD functions. Reason: keeps the same layering — API calls database functions, parser is called internally.
-- Every API endpoint that modifies data MUST return the updated resource in the response. Reason: the frontend needs the server-assigned IDs and computed fields without a separate GET.
-- The API MUST NOT hold the SQLite connection open across async operations. Reason: SQLite is not thread-safe; one connection per request lifecycle.
+- Every API endpoint that modifies data MUST return the updated resource in the response, except DELETE endpoints which return 204 No Content. Reason: the frontend needs the server-assigned IDs and computed fields without a separate GET. DELETE has no resource to return.
+- The API uses a single shared SQLite connection stored in `app.state.db` for the server lifetime. This is acceptable for single-user local use with WAL mode. All endpoints are synchronous (no async DB access). Reason: connection-per-request adds complexity unnecessary for a single-user local app.
 
 ## Backup (`src/backup.py`)
 - Never deletes the current database file.

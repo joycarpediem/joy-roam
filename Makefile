@@ -1,4 +1,4 @@
-.PHONY: test lint format import check dev
+.PHONY: test lint format import check dev serve frontend-dev frontend-build
 
 test:
 	python -m pytest tests/ -v
@@ -15,3 +15,12 @@ import:
 check: lint test
 
 dev: test lint
+
+serve:
+	uvicorn src.api.app:app --reload --port 8000
+
+frontend-dev:
+	cd frontend && npm run dev
+
+frontend-build:
+	cd frontend && npm run build

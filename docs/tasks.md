@@ -321,7 +321,7 @@
 ---
 
 ### Task P2-2: Dependencies + Project Structure
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1 hr
 **Depends on:** P2-1
 **Scope:**
@@ -336,7 +336,7 @@
 ---
 
 ### Task P2-3: Database — Block-Level CRUD
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 3 hrs
 **Depends on:** P2-1
 **TDD Cycle:**
@@ -361,7 +361,7 @@
 ---
 
 ### Task P2-4: Database — Recent Pages + Schema Migration
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1 hr
 **Depends on:** P2-1
 **TDD Cycle:**
@@ -380,7 +380,7 @@
 ---
 
 ### Task P2-5: Database — Browse Query
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1.5 hrs
 **Depends on:** P2-1
 **TDD Cycle:**
@@ -397,7 +397,7 @@
 ---
 
 ### Task P2-6: Database — Autocomplete + Daily Notes Pagination
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1.5 hrs
 **Depends on:** P2-1
 **TDD Cycle:**
@@ -416,7 +416,7 @@
 ---
 
 ### Task P2-7: FastAPI App Setup
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1.5 hrs
 **Depends on:** P2-2
 **TDD Cycle:**
@@ -432,7 +432,7 @@
 ---
 
 ### Task P2-8: API — Page + Bookmark Endpoints
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P2-7
 **TDD Cycle:**
@@ -451,7 +451,7 @@
 ---
 
 ### Task P2-9: API — Block Mutation Endpoints
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P2-3, P2-7
 **TDD Cycle:**
@@ -469,7 +469,7 @@
 ---
 
 ### Task P2-10: API — Daily Notes, Search, Browse, Recent, Autocomplete
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2.5 hrs
 **Depends on:** P2-4, P2-5, P2-6, P2-7
 **TDD Cycle:**
@@ -488,7 +488,7 @@
 ---
 
 ### Task P2-11: API Integration Tests
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P2-8, P2-9, P2-10
 **Scope:**
@@ -503,7 +503,7 @@
 ---
 
 ### Task P2-12: Consistency Audit
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 30 min
 **Depends on:** P2-11
 **Scope:**
@@ -518,7 +518,7 @@
 ## Phase 3: React Frontend
 
 ### Task P3-1: React + Vite Scaffolding
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1 hr
 **Depends on:** P2-8
 **Scope:**
@@ -531,7 +531,7 @@
 ---
 
 ### Task P3-2: Layout + Routing
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P3-1
 **Scope:**
@@ -545,7 +545,7 @@
 ---
 
 ### Task P3-3: Block Editor Component
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 3 hrs
 **Depends on:** P3-1, P2-9
 **Scope:**
@@ -560,7 +560,7 @@
 ---
 
 ### Task P3-4: Page View
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2.5 hrs
 **Depends on:** P3-3, P2-8
 **Scope:**
@@ -574,7 +574,7 @@
 ---
 
 ### Task P3-5: Daily Notes Feed
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 3 hrs
 **Depends on:** P3-3, P2-10
 **Scope:**
@@ -588,7 +588,7 @@
 ---
 
 ### Task P3-6: Sidebar — Favourites + Recent
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 1.5 hrs
 **Depends on:** P3-2, P2-8
 **Scope:**
@@ -601,7 +601,7 @@
 ---
 
 ### Task P3-7: Search
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P3-2, P2-10
 **Scope:**
@@ -615,7 +615,7 @@
 ---
 
 ### Task P3-8: Browse Page
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2 hrs
 **Depends on:** P3-2, P2-10
 **Scope:**
@@ -629,7 +629,7 @@
 ---
 
 ### Task P3-9: `[[link]]` Autocomplete + `#tag` Support
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 2.5 hrs
 **Depends on:** P3-3, P2-10
 **Scope:**
@@ -642,7 +642,7 @@
 ---
 
 ### Task P3-10: Styling + Polish
-**Status:** TODO
+**Status:** DONE
 **Estimate:** 3 hrs
 **Depends on:** P3-4, P3-5, P3-6, P3-7, P3-8
 **Scope:**
